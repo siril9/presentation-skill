@@ -55,23 +55,18 @@ def _compact_json(payload: Any, limit: int) -> str:
 
 
 def _workspace_context(workspace: Path, limit: int) -> str:
-    files = {
-        "deck_start_packet.json": _load_json(workspace / "deck_start_packet.json"),
-        "intake_answers.json": _load_json(workspace / "intake_answers.json"),
-        "intake_apply_report.json": _load_json(workspace / "intake_apply_report.json"),
-        "design_contract.json": _load_json(workspace / "design_contract.json"),
-        "design_contract_apply_report.json": _load_json(workspace / "design_contract_apply_report.json"),
-        "design_brief.json": _load_json(workspace / "design_brief.json"),
-        "content_plan.json": _load_json(workspace / "content_plan.json"),
-        "evidence_plan.json": _load_json(workspace / "evidence_plan.json"),
-        "asset_plan.json": _load_json(workspace / "asset_plan.json"),
-        "outline.json": _load_json(workspace / "outline.json"),
-        "assets/artifacts_manifest.json": _load_json(workspace / "assets" / "artifacts_manifest.json"),
-        "assets/analysis_summary.json": _load_json(workspace / "assets" / "analysis_summary.json"),
-    }
+    files = (
+        "intake_answers.json",
+        "content_plan.json",
+        "evidence_plan.json",
+        "outline.json",
+        "asset_plan.json",
+        "design_contract.json",
+        "design_brief.json",
+    )
     blocks = [f"Workspace: {workspace}"]
-    for name, payload in files.items():
-        blocks.append(f"\n{name}:\n{_compact_json(payload, limit)}")
+    for name in files:
+        blocks.append(f"\n{name}:\n{_compact_json(_load_json(workspace / name), limit)}")
     notes = _read_optional(workspace / "notes.md")
     blocks.append(f"\nnotes.md:\n{_truncate(notes or '<missing>', limit)}")
     return "\n".join(blocks)
@@ -392,11 +387,14 @@ def _style_reference_authoring_context(workspace: Path, limit: int = 5500) -> st
 PROMPT_TEMPLATE = """\
 You are authoring the source outline for a reproducible PowerPoint deck.
 
-The design contract is already locked. Your job is NOT to redesign the deck
-from scratch. Use the contract, planning files, artifact aliases, and rules
-below to produce a source patch packet that the main agent can apply to
-`outline.json`, `content_plan.json`, `evidence_plan.json`, `asset_plan.json`,
-and `notes.md`.
+Original user request or summary:
+{user_prompt}
+
+Honor the locked design contract and use the available material to build the
+argument. Give the audience a governing question or claim, support it with
+the strongest evidence and relevant limits, and close with the implication
+the evidence supports. Produce a source patch packet for `outline.json`,
+`content_plan.json`, `evidence_plan.json`, `asset_plan.json`, and `notes.md`.
 
 Return ONLY valid JSON. Do not include prose outside JSON.
 Save the JSON as `{workspace}/outline_authoring_handoff.json`, then apply it
@@ -501,10 +499,7 @@ Return this JSON shape:
   "quality_alignment": {{
     "contract_version": "slide_quality_contract_v1 or derived",
     "readability_targets_used": [
-      "min_title_pt=24",
-      "min_body_pt=12",
-      "chart_label_min_pt=7",
-      "footer_reserved_inches=0.25"
+      "copy the applicable title, body, caption and chart-label floors and footer reservation from the quality contract"
     ],
     "layout_targets_used": [
       "evidence_anchor_required",
@@ -537,8 +532,9 @@ Return this JSON shape:
           "slide_id": "stable ID from structure_blueprint where possible",
           "title": "specific non-placeholder title",
           "subtitle": "optional",
+          "role": "supported structural role for variant",
           "variant": "supported variant",
-          "slide_intent": "context | evidence | method | comparison | implication | close",
+          "slide_intent": "specific narrative job this slide performs",
           "visual_intent": "figure | chart | table | image | structured comparison | concise report body",
           "body": "short body text when useful",
           "bullets": [],
@@ -567,7 +563,7 @@ Return this JSON shape:
   }},
   "acceptance_checks": [
     "outline has no TODO/TBD/lorem/[insert]/[placeholder] visible text",
-    "every content slide has a visual or evidence anchor",
+    "every content slide has a clear focal point in its evidence or text",
     "sources match evidence_plan.source_policy",
     "artifact aliases resolve to asset_plan or assets/artifacts_manifest.json",
     "slide IDs resolve across content_plan, evidence_plan, asset_plan, and figure_export_contract",
@@ -598,8 +594,9 @@ Authoring rules:
   header/footer treatments, source-line/footer/page-number posture,
   readability_contract, speed_contract, slide_quality_contract, and
   style_mix_matrix.
-- Use `structure_blueprint.slide_sequence` as the primary slide order. If a
-  slide must be merged, split, or skipped, explain it in `notes_append`.
+- Honor any slide order fixed by the user or locked design contract. For a
+  starter blueprint, adapt the order to the argument. Record consequential
+  merges, splits, or omissions in `notes_append`.
 - Before choosing slide variants, read the Style reference motif grammar and
   layout playbook below. Use `structural_motif_library.background_structure`,
   `layout_motifs`, and `content_object_rules` to decide whether the outline is
@@ -613,17 +610,15 @@ Authoring rules:
   to decide whether to split a slide, change variant, or convert text into a
   chart/table/figure. Record the used values in
   `contract_alignment.style_metric_profile_used`.
-- Then use `layout_playbook.opening_sequence` and
-  `layout_playbook.treatment_variant_map` to make the preset structurally
-  distinct. Example: lab/report decks should naturally start with
-  `lab-run-results` or `scientific-figure`, dark technical decks with `stats`,
-  `chart`, or `flow`, and editorial decks with `image-sidebar`, `split`, or
-  sparse `standard` synthesis.
+- Use the opening and treatment hints in the playbook when the evidence fits.
+  Establish consistent type, margins, and footers, then change composition
+  when the evidence or story job changes. Record the archetypes and recipes
+  that shaped the slides you actually used.
 - Use `layout_playbook.treatment_archetypes` for every slide treatment, not
   just opener/footer: title, comparison, chart, table, figure, dashboard,
   decision, and references. Record the selected archetype IDs/object patterns
   in `contract_alignment.layout_playbook_used.treatment_archetypes_used`.
-- Before writing each content slide, choose a recipe from
+- For a slide using a preset treatment, choose its recipe from
   `content_recipe_library.recipes` by `treatment_key`. Use its
   `required_slots`, `data_roles`, `primary_variants`, `source_posture`, and
   `authoring_checks` to decide what the slide must contain. Record the chosen
@@ -637,9 +632,10 @@ Authoring rules:
   the slide variant or prose-density choices.
 - Use only supported outline variants. If the contract names an unsupported
   variant, map to the nearest supported variant and record the mapping.
-- Every content/evidence slide must have a real visual or evidence anchor:
-  chart, table, figure, image, diagram, stats, KPI, flow, or structured
-  comparison. Do not leave report slides as stranded prose bands.
+- Give each content slide a focal point. Use a chart for a measured pattern,
+  a table for exact values, a figure for visual evidence, and native flow for
+  ordered methods. Concise sourced text can carry a qualitative finding or
+  synthesis. Verify critical values, units, denominators, and caveats.
 - For lab/report decks, prefer evidence-first variants: `scientific-figure`,
   `image-sidebar`, `lab-run-results`, `table`, `chart`, then
   `comparison-2col` or concise standard report slides.
@@ -660,9 +656,6 @@ Authoring rules:
   table cells, and no overpacked charts. Respect footer_reserved_inches and
   chart_label_min_pt.
 - Patch source files only. Do not mutate generated PPTX files.
-
-Original user request or summary:
-{user_prompt}
 
 Slide quality contract:
 {slide_quality_context}

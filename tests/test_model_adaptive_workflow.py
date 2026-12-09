@@ -17,11 +17,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from composition_grammar_catalog import (
     PRESET_TO_GRAMMAR,
     V2_ROLE_VARIANT_CANDIDATES,
-    _starter_sequence_for_candidate,
     compact_grammar_route,
     quick_deck_agent_brief,
     route_composition_grammars,
 )
+from emit_outline_authoring_prompt import render_outline_authoring_prompt
 from model_adaptive_workflow import (
     PROFILE_ALIASES,
     VISUAL_REFERENCE_CATALOG,
@@ -131,13 +131,40 @@ class ModelAdaptiveWorkflowTests(unittest.TestCase):
             expected = max(3, min(30, count))
             brief = quick_deck_agent_brief(route, slide_count=count, agent_profile="luna")
             self.assertEqual(brief["outline_contract"]["content_limits"]["slides"], expected)
-            for candidate in (route["primary"], *route["alternatives"]):
-                sequence = _starter_sequence_for_candidate(candidate, count)
-                self.assertEqual(len(sequence), expected)
-                self.assertEqual([slide["slide"] for slide in sequence], list(range(1, expected + 1)))
-                self.assertEqual(len({json.dumps(slide, sort_keys=True) for slide in sequence}), expected)
-                for slide in sequence:
-                    self.assertIn(slide["variant"], V2_ROLE_VARIANT_CANDIDATES[slide["role"]])
+            sequence = brief["route_candidates"][0]["starter_sequence"]
+            self.assertEqual([slide["slide"] for slide in sequence], list(range(1, expected + 1)))
+            for index, slide in enumerate(sequence, start=1):
+                self.assertFalse(_check_role_variant_alignment(slide, index), slide)
+
+    def test_fast_starter_follows_requested_evidence_shapes(self):
+        cases = (
+            ("Maple Street Library", "Use the available oral accounts to explain the closing.", []),
+            ("Assay validation", "Show plots, scientific figures, exact tables, and the workflow.",
+             ["chart", "table", "scientific-figure", "flow"]),
+        )
+        for topic, prompt, shapes in cases:
+            with self.subTest(topic=topic):
+                route = route_composition_grammars(topic=topic, user_prompt=prompt)
+                brief = quick_deck_agent_brief(route, slide_count=6, agent_profile="fast")
+                self.assertEqual(brief["requested_variants"], shapes)
+                starter = brief["route_candidates"][0]["starter_sequence"]
+                expected = shapes or ["standard"] * 4
+                self.assertEqual([slide["variant"] for slide in starter], ["title", *expected, "standard"])
+                self.assertEqual(starter[-1]["role"], "decision")
+                for index, slide in enumerate(starter, start=1):
+                    self.assertFalse(_check_role_variant_alignment(slide, index), slide)
+
+    def test_outline_handoff_keeps_source_context_and_omits_audit_replay(self):
+        with tempfile.TemporaryDirectory(prefix="presentation-authoring-prompt-") as tmp:
+            workspace = Path(tmp)
+            (workspace / "evidence_plan.json").write_text('{"items":[{"id":"S1","summary":"Interview excerpt"}]}')
+            (workspace / "deck_start_packet.json").write_text('{"replay":"This is optional audit context"}')
+            request = "Summarize the library interviews for the neighborhood association."
+            prompt = render_outline_authoring_prompt(workspace=workspace, user_prompt=request)
+            self.assertLess(prompt.index(request), prompt.index('"handoff_version"'))
+            self.assertIn("Interview excerpt", prompt)
+            self.assertIn('"role": "supported structural role for variant"', prompt)
+            self.assertNotIn("This is optional audit context", prompt)
 
     def test_luna_payloads_and_same_completion_target(self):
         quick = quick_deck_agent_brief(self.route(), slide_count=7, agent_profile="gpt-5.6-luna")

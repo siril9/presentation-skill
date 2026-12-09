@@ -28,8 +28,8 @@ python3 scripts/present.py brief \
 ```
 
 4. **Author `outline.json`**:
-   - Copy the selected candidate `style_preset`, `composition_grammar`, and `readability_contract` into `deck_style`.
-   - Choose each slide structure (`role` and `variant`) from the evidence shape rather than repeating bullets or cards.
+   - Copy the selected `route_candidates` entry's `style_preset` and use its `grammar_id` as `deck_style.composition_grammar`. Copy `readability_contract` from `outline_contract.deck_style`.
+   - Give each slide a specific takeaway. Choose its `role` and `variant` from the material that supports it, such as a chart for a pattern, a table for exact values, or concise text for synthesis. Use starter layouts only when the available evidence supports them.
    - Consult `references/outline_schema.md` only for unfamiliar variant fields.
 
 5. **Run fast static preflight (under 1 second)**:

@@ -1,7 +1,7 @@
 {
   "name": "presentation-skill",
-  "version": "0.14.0",
-  "description": "Source-first PowerPoint compiler, design-system router, and QA loop for coding agents",
+  "version": "0.15.0",
+  "description": "Build, edit, and verify editable PowerPoint (.pptx) decks from reproducible source",
   "author": {
     "name": "Sirilsengolraj",
     "url": "https://github.com/siril9"
@@ -27,7 +27,7 @@
   "interface": {
     "displayName": "Presentation Skill",
     "shortDescription": "Editable decks with visual QA",
-    "longDescription": "A lightweight source-first PowerPoint/PPTX workflow for coding agents. One capable model chooses content-led composition, with optional questions and style previews. Native methods, charts and tables remain editable; scientific figures reserve readable captions and interpretation. Deterministic checks preserve source content and expose focused repairs. Verified render reuse speeds unchanged rebuilds without reusing visual approval.",
+    "longDescription": "Build editable PowerPoint decks from structured source and local data, or inspect and patch an existing PPTX. Native text, methods, charts, and tables stay editable. Check readability, layout, and retained evidence, then inspect the rendered slides before delivery. Requires local Node.js and Python. Use LibreOffice and Poppler for rendered review.",
     "developerName": "Sirilsengolraj",
     "category": "Productivity",
     "capabilities": [

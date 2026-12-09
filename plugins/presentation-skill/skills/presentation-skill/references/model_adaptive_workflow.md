@@ -22,18 +22,13 @@ and reports, then expose only the decisions needed for the current phase.
 - Preserve required facts, decisions, caveats, and next actions. Remove
   repeated process language before removing required content.
 
-This follows [OpenAI's Astra skill guidance](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra):
-precise discovery, progressive disclosure, and clear completion boundaries,
-without turning expert judgment into a rigid itinerary. Profile aliases below
-are local workflow policies, not claims about internal model architecture or
-an automatic model change. A future model can use any explicit policy.
+Start a new model or provider on `--profile auto`. Select another profile when the actual output calls for a different amount of guidance. An explicit profile changes the authoring brief and keeps the active model. For a model update, compare completed decks on the same task before changing the defaults. [OpenAI model migration guidance](https://developers.openai.com/api/docs/guides/latest-model)
 
 ## Execution profiles
 
 ### Quality-first
 
-Aliases include `frontier`, `sol`, `astra`, `gpt-5.6-sol`, `gpt-6-sol`,
-`gpt-6.1-sol`, `gpt-6-astra`, and `pro`.
+For compatibility, the CLI also accepts Sol and Astra family aliases, including `gpt-6.2-sol` and `gpt-6.2-astra`.
 
 Use for high-stakes scientific, clinical, board, investor, regulatory, or
 public-release decks; difficult source synthesis; or decks with complex data
@@ -65,6 +60,7 @@ Use for short drafts, internal working decks, and high-volume generation.
 
 - Use deterministic routing and existing renderer recipes.
 - Use a single agent; the brief includes small valid examples for its chosen roles.
+- Use the starter sequence as a set of suggestions. Requested chart, table, and figure layouts assume the source material exists. Use concise sourced text for qualitative evidence, and dedicate a slide to references when the audience needs one or the request calls for it.
 - Author once, finalize, and repair from affected-slide feedback when necessary.
 - The same model may use a richer workflow when needed. Do not switch providers
   or models without the caller choosing to do so; finished decks still pass all gates.

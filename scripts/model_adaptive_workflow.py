@@ -19,8 +19,10 @@ PROFILE_ALIASES = {
     "frontier": "quality-first",
     "astra": "quality-first",
     "gpt-6-astra": "quality-first",
+    "gpt-6.2-astra": "quality-first",
     "sol": "quality-first",
     "gpt-6.1-sol": "quality-first",
+    "gpt-6.2-sol": "quality-first",
     "gpt-6-sol": "quality-first",
     "gpt-5.6-sol": "quality-first",
     "pro": "quality-first",
@@ -28,6 +30,7 @@ PROFILE_ALIASES = {
     "standard": "balanced",
     "terra": "balanced",
     "gpt-5.6-terra": "balanced",
+    "gpt-6.1-terra": "balanced",
     "fast": "fast",
     "draft": "fast",
     "luna": "fast",
@@ -97,8 +100,7 @@ HIGH_STAKES_RE = re.compile(
     re.IGNORECASE,
 )
 FAST_RE = re.compile(
-    r"\b(quick|fast|rough|draft|working deck|internal draft|three slides|3 slides|"
-    r"four slides|4 slides|five slides|5 slides)\b",
+    r"\b(quick|fast|rough|draft|working deck)\b",
     re.IGNORECASE,
 )
 
@@ -190,8 +192,8 @@ def minimal_payload_examples() -> dict[str, Any]:
 
 def compact_authoring_diagnostics() -> list[str]:
     return [
-        "Payloads need type, role, variant, title, real sources.",
-        "role=structure, slide_intent=story; layout hints optional.",
+        "Use type, role, variant and title. Add real sources for factual claims.",
+        "Use role for structure and slide_intent for the narrative job.",
         "Numeric stats; aligned chart/table lengths; 4 quadrants.",
         "Fix slide/rule/suggested_fix in source; unresolved QA blocks.",
     ]
@@ -417,11 +419,10 @@ def build_agent_brief(
                 "data and figure scripts when present",
             ],
             "decide": [
-                "one primary visual grammar and bounded secondary influences",
-                "topic-specific slide sequence and composition rhythm",
-                "which claims need charts, tables, figures, or citations",
-                "which generated artifacts must stay editable and reproducible",
-                "evidence shape first: scientific-figure, image-sidebar, native chart/table or flow_steps; supported fallback layouts need not claim v2 slot execution",
+                "State what the audience needs to understand or decide. Lead with the strongest evidence and close with its supported implication.",
+                "Choose one focal object per slide: a chart for patterns, a table for lookup, a figure for visual evidence, native flow for a method, or plain text for synthesis.",
+                "Keep type, margins and source footers consistent. Change layout when the story or evidence changes.",
+                "Check critical values, units, denominators and limits against source. Keep generated artifacts editable and reproducible where supported.",
             ],
             "evidence_guardrails": [
                 "Do not invent factual values or citations when source data is missing.",
@@ -438,7 +439,7 @@ def build_agent_brief(
         "quality_contract": quality,
         "commands": _compact_commands(packet),
         "completion_rubric": [
-            "Every content slide has a clear visual or evidence anchor.",
+            "Every content slide has a clear focal point in its evidence or text.",
             "Slide compositions vary with the argument; the deck is not a repeated card or bullet template.",
             "Text is readable and no source/footer content intrudes into the body.",
             "Charts, tables, figures, and images have source or rebuild metadata when required.",
@@ -495,6 +496,10 @@ def render_agent_brief_markdown(brief: dict[str, Any]) -> str:
     lines.extend(["", "## Optional Intake", "", str(intake.get("policy") or "")])
     lines.extend(f"- {item['question']}" for item in _as_list(intake.get("questions")))
     lines.extend(f"- Assumption ({key}): {value}" for key, value in _as_dict(intake.get("assumptions")).items())
+    authoring = _as_dict(brief.get("authoring_contract"))
+    if authoring.get("decide"):
+        lines.extend(["", "## Authoring Decisions", ""])
+        lines.extend(f"- {item}" for item in _as_list(authoring.get("decide")))
     lines.extend(["", "## Design Route", ""])
     atom = _as_dict(routing.get("atom_seed"))
     grammar = _as_dict(routing.get("composition_grammar"))
@@ -524,7 +529,6 @@ def render_agent_brief_markdown(brief: dict[str, Any]) -> str:
         lines.extend(["", "## Optional Visual References", "", str(policy.get("use") or "")])
         lines.append(f"[Uses, density, composition and provenance]({policy['catalog']})")
         lines.extend(f"- [{hint['id']}]({hint['path']}): {', '.join(hint['keywords'])}" for hint in hints)
-    authoring = _as_dict(brief.get("authoring_contract"))
     if authoring.get("minimal_payload_examples"):
         lines.extend(["", "## Payload Help", ""])
         lines.extend(f"- {item}" for item in authoring["diagnostics"])

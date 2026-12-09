@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "presentation-skill"
+PLUGIN_SKILL = PLUGIN / "skills" / "presentation-skill"
 MAX_PACKED_BYTES = 2_000_000
 MAX_UNPACKED_BYTES = 8_000_000
 MAX_PLUGIN_BYTES = 10_000_000
@@ -31,6 +32,7 @@ RUNTIME_FILES = (
     "SKILL.md", "DESIGN.md", "scripts/present.py", "scripts/python_runtime.py",
     "scripts/runtime_doctor.py", "scripts/requirements-runtime.txt",
     "scripts/build_deck_pptxgenjs.js", "templates/pptxgenjs/slides.js",
+    "DISCOVERY.md", "agents/discovery.json", "agents/openai.yaml", "examples/outline.json",
 )
 
 
@@ -56,8 +58,9 @@ def _tree_bytes(root: Path) -> int:
 
 
 def main() -> int:
-    version = json.loads((ROOT / "package.json").read_text())["version"]
-    discovery = json.loads((ROOT / "agents/discovery.json").read_text())
+    package_manifest = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+    name, version = package_manifest["name"], package_manifest["version"]
+    discovery = json.loads((ROOT / "agents/discovery.json").read_text(encoding="utf-8"))
     completed = subprocess.run(
         ["npm", "pack", "--dry-run", "--json"],
         cwd=ROOT,
@@ -77,12 +80,10 @@ def main() -> int:
     leaked = npm_issues["development"]
     required = [
         PLUGIN / ".codex-plugin" / "plugin.json",
-        PLUGIN / "skills" / "presentation-skill" / "SKILL.md",
-        PLUGIN / "skills" / "presentation-skill" / "agents" / "discovery.json",
-        PLUGIN / "skills" / "presentation-skill" / "DISCOVERY.md",
-        PLUGIN / "skills" / "presentation-skill" / "scripts" / "present.py",
-        PLUGIN / "skills" / "presentation-skill" / "references" / "style_token_atlas.json",
-        PLUGIN / "skills" / "presentation-skill" / "references" / "style_grammar_index.json",
+        PLUGIN_SKILL / "package.json",
+        PLUGIN_SKILL / "package-lock.json",
+        PLUGIN_SKILL / "references" / "style_token_atlas.json",
+        PLUGIN_SKILL / "references" / "style_grammar_index.json",
     ]
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
     plugin_bytes = _tree_bytes(PLUGIN)
@@ -91,16 +92,38 @@ def main() -> int:
         for category, found in issues.items():
             if found:
                 failures.append(f"{surface} contains {category}: {found}")
-    for name in RUNTIME_FILES:
-        if name not in paths:
-            failures.append(f"npm artifact is missing runtime file: {name}")
-        if not (PLUGIN / "skills/presentation-skill" / name).is_file():
-            failures.append(f"plugin snapshot is missing runtime file: {name}")
-    if discovery.get("version") != version:
-        failures.append("agent discovery metadata does not match the package version")
-    plugin_manifest = json.loads((PLUGIN / ".codex-plugin/plugin.json").read_text())
-    if plugin_manifest.get("version") != version:
-        failures.append("plugin listing does not match the package version")
+    for runtime_file in RUNTIME_FILES:
+        if runtime_file not in paths:
+            failures.append(f"npm artifact is missing runtime file: {runtime_file}")
+        if not (PLUGIN_SKILL / runtime_file).is_file():
+            failures.append(f"plugin snapshot is missing runtime file: {runtime_file}")
+    for manifest in (
+        ROOT / "package-lock.json",
+        ROOT / "agents/discovery.json",
+        PLUGIN / ".codex-plugin/plugin.json",
+        PLUGIN_SKILL / "package.json",
+        PLUGIN_SKILL / "package-lock.json",
+        PLUGIN_SKILL / "agents/discovery.json",
+    ):
+        if not manifest.is_file():
+            continue
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        identities = [payload]
+        if manifest.name == "package-lock.json":
+            identities.append(payload.get("packages", {}).get("", {}))
+        if any((item.get("name"), item.get("version")) != (name, version) for item in identities):
+            failures.append(f"package name or version mismatch: {manifest.relative_to(ROOT)}")
+    marketplace = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
+    expected_source = {"source": "local", "path": f"./{PLUGIN.relative_to(ROOT).as_posix()}"}
+    if not any(item.get("name") == name and item.get("source") == expected_source
+               for item in marketplace.get("plugins", [])):
+        failures.append("repository marketplace does not point to the checked-in plugin")
+    for key, path in discovery.get("entrypoints", {}).items():
+        if path.startswith("https://"):
+            continue
+        plugin_entry = (PLUGIN_SKILL / path).resolve()
+        if not plugin_entry.is_relative_to(PLUGIN_SKILL) or not plugin_entry.is_file() or path not in paths:
+            failures.append(f"discovery entrypoint is not in both runtime bundles: {key}")
     proof_prefix = discovery["repository"].rstrip("/") + "/blob/main/"
     for name, path in discovery.get("proof_assets", {}).items():
         if str(path).startswith(proof_prefix):
@@ -110,9 +133,6 @@ def main() -> int:
         candidate = (ROOT / path).resolve()
         if not candidate.is_relative_to(ROOT) or not candidate.is_file():
             failures.append(f"discovery proof asset is missing or outside the repository: {name}")
-    for path in ("DISCOVERY.md", "agents/discovery.json"):
-        if path not in paths:
-            failures.append(f"npm artifact is missing discovery metadata: {path}")
     if int(package.get("size") or 0) > MAX_PACKED_BYTES:
         failures.append("npm artifact exceeds 2 MB compressed")
     if int(package.get("unpackedSize") or 0) > MAX_UNPACKED_BYTES:

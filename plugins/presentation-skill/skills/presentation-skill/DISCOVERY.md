@@ -1,48 +1,64 @@
 # Discovery and Adoption
 
-`presentation-skill` 0.14.0 is an MIT-licensed, source-first PowerPoint compiler and QA loop for coding agents with local tool access. Author `outline.json`, build natively editable `.pptx` slides, verify layout and retained source content, and inspect actual rendered slides before delivery.
-
-## Why Use It
-
-- **Source-first and rebuildable**: `outline.json`, local datasets, and figure scripts remain authoritative. Fix source and rebuild instead of hand-patching compiled `.pptx` binaries.
-- **Native editability where supported**: PowerPoint text, 2 to 4 stage ordered methods, charts, and tables stay editable. Scientific figures support `panel-grid`, `primary-rail`, `ledger-rail`, and `strip-readout` layouts with `open`, `ruled`, or `panel` frames, plus measured interpretation sidebars at readable type. Imported raster images and plotted figures remain distinct from editable native objects.
-- **Argument-driven structure**: 13 style families and 8 full-deck composition grammars serve scientific, lab, clinical, board, investor, editorial, policy, and operational decks without forcing a fixed slide sequence or decorative chrome.
-- **Layered verification**: Static preflight, geometry, readability, contrast, accessibility, and mapped visible source-retention checks (covering captions, caveats, units, table cells, and native chart values) run alongside actual rendered review and optional hash-bound review receipts. Source retention is not factual verification.
-- **Lean, model-neutral workflow**: One capable coding agent can run compact briefs, optional intake questions, style auditions, focused repair packets, verified render caching, and preserve-by-default editing on existing `.pptx` files through `scripts/present.py` with no mandatory multi-agent ceremony.
+`presentation-skill` is an MIT-licensed PowerPoint skill for coding agents with local tool access. Build editable `.pptx` decks from `outline.json`, revise existing PowerPoints, or run layout and readability QA. The `0.15.0` development checkout and published `v0.14.0` release each include the CLI and a starter outline.
 
 ## Install
 
-Install through the [skills CLI](https://github.com/vercel-labs/skills) for Codex, Claude Code, Antigravity, and other supported coding agents:
+### Codex plugin
 
-```bash
-npx skills add https://github.com/siril9/presentation-skill \
-  --skill presentation-skill
-```
-
-For the pinned Codex plugin marketplace release:
+Add the repository's marketplace and install its published plugin:
 
 ```bash
 codex plugin marketplace add siril9/presentation-skill --ref v0.14.0
+codex plugin add presentation-skill@presentation-skill --json
 ```
 
-Then open `/plugins` in Codex and install `presentation-skill` from **Presentation Skill**. Follow the [README setup instructions](https://github.com/siril9/presentation-skill#quick-start-60-seconds) to install local Node and Python dependencies and verify readiness with `python3 scripts/present.py doctor`.
+You can also install **Presentation Skill** from the repository marketplace in `/plugins`. The CLI install reports `installedPath`. The skill root is `skills/presentation-skill` inside that path. To install from a local checkout, use `codex plugin marketplace add /absolute/path/to/presentation-skill` as the first command.
 
-Installer support does not mean every agent host has been tested end to end, and this repository marketplace is self-published rather than an official curated store listing. Ordinary chat without local execution tools cannot run this workflow directly.
+### Standalone agent skill
+
+Install the published skill through [skills CLI](https://github.com/vercel-labs/skills) for Codex, Claude Code, Antigravity, or another supported coding agent:
+
+```bash
+npx skills add https://github.com/siril9/presentation-skill/tree/v0.14.0/plugins/presentation-skill/skills/presentation-skill \
+  --skill presentation-skill
+```
+
+Follow the installer's agent and scope prompts, then use the skill directory printed by the installer. For a local development checkout, pass `/absolute/path/to/presentation-skill/plugins/presentation-skill/skills/presentation-skill` as the source. If your Codex installation includes `skill-installer`, you can ask it to install `siril9/presentation-skill` at ref `v0.14.0`, path `plugins/presentation-skill/skills/presentation-skill`.
+
+### Direct CLI from a Git checkout
+
+Clone for direct use without an agent. Use the checkout's root as the skill directory:
+
+```bash
+git clone --branch v0.14.0 https://github.com/siril9/presentation-skill.git
+cd presentation-skill
+```
+
+### Runtime setup
+
+Run these commands from the directory containing `SKILL.md`, `package-lock.json`, and `scripts/present.py`. They require Node.js 20.9+ and Python 3.12+. Rendered review uses LibreOffice and Poppler:
+
+```bash
+npm ci
+npm run setup:python
+npm run doctor
+```
+
+Setup installs pinned Python packages into `.venv`. The development CLI adds `python3 scripts/present.py doctor --require-render --json` to check build and render dependencies with machine-readable results. From your deck project, call `python3 /absolute/path/to/skill/scripts/present.py`.
 
 ## Try It
 
-Inspect available presets, grammars, and variants, then validate and build the starter deck:
+From your skill directory, build and verify the starter deck:
 
 ```bash
-python3 scripts/present.py catalog all
-python3 scripts/present.py validate --outline examples/outline.json
 python3 scripts/present.py finalize \
   --outline examples/outline.json \
   --output /tmp/demo.pptx \
   --qa-dir /tmp/demo-qa
 ```
 
-Or prompt an agent directly:
+In Codex, type `$` and select `presentation-skill:presentation-skill` for the plugin or `presentation-skill` for a standalone install. In other supported agents, name it directly in a request:
 
 ```text
 Use presentation-skill to build a 7-slide editable lab-report PowerPoint from
@@ -51,7 +67,7 @@ and limitations; choose layouts from the evidence, run QA, and inspect the
 actual rendered slides before delivery.
 ```
 
-Read [SKILL.md](SKILL.md) for quick-deck, saved-workspace, data-scaffolding, and existing-deck routes. Generation does not require LibreOffice (`--skip-render` runs static verification); full rendered verification uses LibreOffice and Poppler when installed. A deferred render is never final visual approval.
+Inspect the slide images in `/tmp/demo-qa/renders/` before delivery. In the `0.15.0` development CLI, use `python3 scripts/present.py catalog all` to discover presets, grammars, and variants, `python3 scripts/present.py validate --outline examples/outline.json` for static preflight, or add `--skip-render` to `finalize` for a static verification pass. See [SKILL.md](SKILL.md) for quick-deck, saved-workspace, data-scaffolding, and existing-deck routes.
 
 ## Release Evidence
 
@@ -64,7 +80,7 @@ Three eight-slide synthetic scientific studies provide 24 actual rendered slides
 
 Only invented synthetic nonclinical data are used. These are design and editability studies, not empirical findings or cross-generator benchmarks. Earlier proof archive: [v0.13.1 release](https://github.com/siril9/presentation-skill/releases/tag/v0.13.1).
 
-The optional [Slide Review extension](extensions/preview/README.md) is a local MCP pilot for side-by-side slide preview and revision-safe source edits. Core use does not require it, and no globally hosted service or curated listing is claimed.
+The [Slide Review extension](https://github.com/siril9/presentation-skill/tree/main/extensions/preview) is a separate local MCP pilot for side-by-side slide preview and revision-safe source edits. The repository marketplace is self-published. Agent and CLI use require local execution access.
 
 ## Agent and Directory Routing
 
@@ -74,4 +90,4 @@ Trigger requests include PowerPoint, PPTX, slide deck, presentation, deck redesi
 
 ## Share
 
-General links: [repository](https://github.com/siril9/presentation-skill), [latest release](https://github.com/siril9/presentation-skill/releases/latest), [skills.sh listing](https://www.skills.sh/siril9/presentation-skill/presentation-skill), and [ROADMAP.md](ROADMAP.md). Use pinned release links for version-specific commands and evidence. Ready-to-adapt sharing copy lives in [docs/PROMOTION.md](https://github.com/siril9/presentation-skill/blob/main/docs/PROMOTION.md). For the official public plugin submission route, see [docs/PLUGIN_PUBLICATION.md](https://github.com/siril9/presentation-skill/blob/main/docs/PLUGIN_PUBLICATION.md); submission does not imply acceptance or curation.
+Share the [repository](https://github.com/siril9/presentation-skill), [latest release](https://github.com/siril9/presentation-skill/releases/latest), or [skills.sh listing](https://www.skills.sh/siril9/presentation-skill/presentation-skill). Use pinned release links for version-specific commands and evidence. See the [promotion kit](https://github.com/siril9/presentation-skill/blob/main/docs/PROMOTION.md) and [plugin publication guide](https://github.com/siril9/presentation-skill/blob/main/docs/PLUGIN_PUBLICATION.md).

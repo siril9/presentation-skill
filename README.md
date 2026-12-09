@@ -7,6 +7,69 @@ A source-first PowerPoint compiler and verification loop for coding agents. Auth
 [![Built with pptxgenjs](https://img.shields.io/badge/renderer-pptxgenjs-2563eb.svg)](templates/pptxgenjs/README.md)
 [![skills.sh](https://skills.sh/b/siril9/presentation-skill)](https://www.skills.sh/siril9/presentation-skill/presentation-skill)
 
+[Install](#install) · [Try the CLI](#build-and-verify-your-first-deck) · [Example slides](#example-slides) · [Agent instructions](SKILL.md)
+
+## Quick Start
+
+### Install
+
+Choose one installation method. The published examples below use `v0.14.0`. This source checkout is the `0.15.0` development version.
+
+**Codex plugin**
+
+```bash
+codex plugin marketplace add siril9/presentation-skill --ref v0.14.0
+codex plugin add presentation-skill@presentation-skill --json
+```
+
+The install result includes `installedPath`. Open that directory and then `skills/presentation-skill`. You can also select **Presentation Skill** from the repository marketplace in `/plugins`. For a local checkout, replace the marketplace command with `codex plugin marketplace add /absolute/path/to/presentation-skill` using the repository root.
+
+**Standalone skill for Codex, Claude Code, Antigravity, and other supported coding agents**
+
+```bash
+npx skills add https://github.com/siril9/presentation-skill/tree/v0.14.0/plugins/presentation-skill/skills/presentation-skill \
+  --skill presentation-skill
+```
+
+Use the installed directory printed by `skills`. See the [discovery guide](DISCOVERY.md) for the Codex skill installer, local snapshot installs, and using a Git checkout directly.
+
+### Set up the runtime
+
+Open the directory containing the installed `SKILL.md`, `package-lock.json`, and `scripts/present.py`. For a direct Git checkout, use the repository root. With Node.js 20.9+ and Python 3.12+ available, run:
+
+```bash
+npm ci
+npm run setup:python
+npm run doctor
+```
+
+Setup creates `.venv` and installs the pinned Python packages. Rendered review also needs LibreOffice and Poppler on `PATH`. The development CLI adds `python3 scripts/present.py doctor --require-render --json` to verify all build and render tools with machine-readable results.
+
+### Build and verify your first deck
+
+From the directory you set up, build and verify the included example using a writable destination:
+
+```bash
+python3 scripts/present.py finalize \
+  --outline examples/outline.json \
+  --output /tmp/demo.pptx \
+  --qa-dir /tmp/demo-qa
+```
+
+Inspect the images in `/tmp/demo-qa/renders/` before delivery. From another working directory, call `python3 /absolute/path/to/skill/scripts/present.py` and supply paths to your deck's inputs and outputs.
+
+The `0.15.0` development CLI adds `catalog all` for presets, grammars, and slide variants, `validate --outline examples/outline.json` for static preflight, and `finalize --skip-render` for a static build and QA pass.
+
+### Prompt your agent
+
+In Codex, type `$` and select `presentation-skill:presentation-skill` for the plugin or `presentation-skill` for a standalone install. In other supported agents, name `presentation-skill` in the request.
+
+> Use `presentation-skill` to build a 7-slide editable PowerPoint deck. Author `outline.json` as source, pick a preset and composition grammar that fit the argument, use native charts, tables, or figures where they carry the evidence, and run QA plus rendered slide review before delivery.
+
+## Example slides
+
+For a short decision briefing, open the [four-slide library pickup example](examples/library_pickup/README.md). It includes the editable deck source, the original brief, and a comparison of two ways to present the same evidence.
+
 ![Scientific and report studies built with presentation-skill](examples/v0.14_lab_showcase.jpg)
 
 *Six slides from three eight-slide synthetic scientific studies (calibration, signal contrast, and sampling): native editable charts, tables, ordered methods, dominant plots, and measured interpretation sidebars.*
@@ -16,54 +79,6 @@ A source-first PowerPoint compiler and verification loop for coding agents. Auth
 *Cross-domain range from the same compiler: lab evidence tables, editorial sequencing, dark KPI framing, and operational decision registers.*
 
 Full eight-slide contact sheets: [white calibration](examples/v0.14_lab_studies/white_calibration_contact_sheet.jpg), [dark contrast](examples/v0.14_lab_studies/dark_contrast_contact_sheet.jpg), and [light sampling report](examples/v0.14_lab_studies/light_river_report_contact_sheet.jpg). Download all [three editable decks and reproducible source](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/presentation-skill-v0.14-lab-studies.zip), or individual [calibration](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/white_calibration.pptx), [contrast](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/dark_contrast.pptx), and [sampling](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/light_river_report.pptx) files. The [release manifest](examples/v0.14_lab_studies/release_manifest.json) maps all 24 slides to their source files and review receipts. Earlier proof archive: [v0.13.1 release](https://github.com/siril9/presentation-skill/releases/tag/v0.13.1).
-
-## Quick Start (60 Seconds)
-
-### 1. Install
-
-Install via `skills.sh` for Codex, Claude Code, Antigravity, or other supported CLI coding agents:
-
-```bash
-npx skills add https://github.com/siril9/presentation-skill \
-  --skill presentation-skill
-```
-
-Or add the repository Codex plugin marketplace and install `presentation-skill` from **Presentation Skill** in `/plugins`:
-
-```bash
-codex plugin marketplace add siril9/presentation-skill --ref v0.14.0
-```
-
-Or clone locally and set up the pinned runtime:
-
-```bash
-git clone https://github.com/siril9/presentation-skill
-cd presentation-skill
-npm install
-npm run setup:python
-npm run doctor
-```
-
-`npm run doctor` (or `python3 scripts/present.py doctor`) checks the pinned Python environment, Node.js and `pptxgenjs` packages, and optional LibreOffice and Poppler render tools, printing exact repair commands if anything is missing. Add `--json` for machine output or `--require-render` to enforce LibreOffice availability.
-
-### 2. Build and Verify Your First Deck
-
-Explore available presets, composition grammars, and slide variants, then build and verify the included example outline:
-
-```bash
-python3 scripts/present.py catalog all
-python3 scripts/present.py validate --outline examples/outline.json
-python3 scripts/present.py finalize \
-  --outline examples/outline.json \
-  --output /tmp/demo.pptx \
-  --qa-dir /tmp/demo-qa
-```
-
-If LibreOffice is not installed yet, pass `--skip-render` to `finalize` to run deterministic geometry, readability, contrast, and source-retention checks without slide rendering.
-
-### 3. Prompt Your Agent
-
-> Use `presentation-skill` to build a 7-slide editable PowerPoint deck. Author `outline.json` as source, pick a preset and composition grammar that fit the argument, use native charts, tables, or figures where they carry the evidence, and run QA plus rendered slide review before delivery.
 
 ## Why I Built This
 
@@ -80,6 +95,8 @@ Most AI slide tools trap users in a false binary:
 4. **Verify both pixels and meaning.** A slide can pass every geometric overlap check while silently dropping a table caveat, unit, or chart value. Layered verification checks layout geometry, mapped source retention into native PowerPoint objects, and actual rendered slide images, binding approvals to exact PPTX and render hashes so a rebuild never reuses stale sign-off.
 
 ## What You Can Do Today
+
+The following examples use the `0.15.0` development CLI.
 
 ### One-Off Decks From a Prompt
 

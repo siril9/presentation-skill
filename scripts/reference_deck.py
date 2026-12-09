@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -241,6 +242,53 @@ def _shape_by_id(slide: Any, element_id: str) -> Any:
     raise KeyError(f"Unknown element_id {element_id} on slide-{slide.slide_id}")
 
 
+def _common_prefix_length(first: str, second: str) -> int:
+    for index, (left, right) in enumerate(zip(first, second)):
+        if left != right:
+            return index
+    return min(len(first), len(second))
+
+
+def _replace_paragraph_text(style_runs: list[Any], text: str) -> None:
+    active_runs = [run for run in style_runs if run.text]
+    old_text = "".join(run.text for run in active_runs)
+    if old_text == text:
+        return
+
+    style_keys = {str(run._r.rPr.xml) if run._r.rPr is not None else "" for run in active_runs}
+    if len(style_keys) <= 1:
+        target = active_runs[0] if active_runs else style_runs[0]
+        target.text = text
+        for run in active_runs:
+            if run is not target:
+                run.text = ""
+        return
+
+    error = "Replacement crosses or ambiguously touches formatting runs; edit one styled span at a time."
+    start = _common_prefix_length(old_text, text)
+    suffix_length = _common_prefix_length(old_text[::-1], text[::-1])
+    if start + suffix_length > min(len(old_text), len(text)) or "\n" in text:
+        raise ValueError(error)
+    old_end = len(old_text) - suffix_length
+    new_end = len(text) - suffix_length
+
+    offset = 0
+    for run in active_runs:
+        run_end = offset + len(run.text)
+        if start == old_end:
+            # An insertion at an interior style boundary could belong to either run.
+            inside_run = offset < start < run_end or (
+                start == offset == 0 or start == run_end == len(old_text)
+            )
+        else:
+            inside_run = offset <= start < old_end <= run_end
+        if inside_run:
+            run.text = run.text[:start - offset] + text[start:new_end] + run.text[old_end - offset:]
+            return
+        offset = run_end
+    raise ValueError(error)
+
+
 def _replace_text_preserving_runs(target: Any, text: str) -> None:
     if hasattr(target, "has_text_frame") and not getattr(target, "has_text_frame", False):
         raise ValueError(f"{getattr(target, 'name', 'object')} is not an editable text object")
@@ -250,15 +298,16 @@ def _replace_text_preserving_runs(target: Any, text: str) -> None:
     paragraphs = list(text_frame.paragraphs)
     if not paragraphs:
         raise ValueError("Text frame has no paragraphs")
+    if text_frame.text == text:
+        return
+    if any(paragraph.text != "".join(run.text for run in paragraph.runs) for paragraph in paragraphs):
+        raise ValueError("Replacement includes a PowerPoint field or soft line break; edit it directly in PowerPoint.")
     run_paragraphs = [paragraph for paragraph in paragraphs if paragraph.runs]
     if not run_paragraphs:
         paragraphs[0].text = text
         return
     if len(run_paragraphs) == 1:
-        target_paragraph = run_paragraphs[0]
-        target_paragraph.runs[0].text = text
-        for run in target_paragraph.runs[1:]:
-            run.text = ""
+        _replace_paragraph_text(list(run_paragraphs[0].runs), text)
         return
     lines = text.split("\n")
     for idx, paragraph in enumerate(run_paragraphs):
@@ -266,9 +315,7 @@ def _replace_text_preserving_runs(target: Any, text: str) -> None:
             value = lines[idx] if idx < len(lines) else ""
         else:
             value = "\n".join(lines[idx:]) if idx < len(lines) else ""
-        paragraph.runs[0].text = value
-        for run in paragraph.runs[1:]:
-            run.text = ""
+        _replace_paragraph_text(list(paragraph.runs), value)
 
 
 def _load_patch_plan(path: Path) -> dict[str, Any]:
@@ -445,11 +492,15 @@ def main() -> int:
         output.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(json.dumps({"passed": True, "manifest": str(output), "slide_count": payload["slide_count"]}, indent=2))
         return 0
-    result = patch_reference_deck(
-        input_path=Path(args.input),
-        patch_path=Path(args.plan),
-        output_path=Path(args.output),
-    )
+    try:
+        result = patch_reference_deck(
+            input_path=Path(args.input),
+            patch_path=Path(args.plan),
+            output_path=Path(args.output),
+        )
+    except (KeyError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     if args.report:
         report = Path(args.report).expanduser().resolve()
         report.parent.mkdir(parents=True, exist_ok=True)

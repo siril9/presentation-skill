@@ -2,6 +2,13 @@
 
 This roadmap tracks what `presentation-skill` has already solved through `v0.14.0` and the concrete engineering tracks guiding `v0.15` through `v1.0`. Every track follows the same rule from `AGENTS.md`: fix shared causes in the compiler and verification loop rather than patching individual showcase decks, and ship changes only after automated checks and rendered proof pass.
 
+## December priorities
+
+1. **Find and run the skill.** Give people a verified local install and a short first request. Give agents a precise description and one route each for creating, editing, and reviewing slides. Check the packaged copy from outside its repository.
+2. **Improve the first draft.** Route ordinary topics to a general design. Let the evidence determine whether a slide needs a chart, figure, table, ordered method, or just text. Evaluate the resulting PowerPoint on a fixed audience, decision, and source packet when model behavior changes.
+3. **Protect the user's original exhibits.** Prioritize silent changes to chart data, text, and formatting when editing an existing deck. Keep unsupported conversions visible to the reviewer.
+4. **Evaluate the next release with readers.** Pair a decision memo, a qualitative teaching deck, and a figure-led research update across multiple independent runs. Have readers identify the main conclusion, evidence, and limit before scoring appearance. Use recurrent failures to prioritize native layout and editability work below.
+
 ## North Star
 
 Make coding agents build natively editable PowerPoint decks that stand up to real scientific, technical, and executive scrutiny: clear hierarchy, argument-driven structure, preserved evidence, reproducible source, and verified rendered output.

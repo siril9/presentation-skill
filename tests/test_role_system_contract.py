@@ -18,7 +18,6 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from composition_grammar_catalog import (  # noqa: E402
-    V2_ROLE_VARIANT_CANDIDATES,
     build_composition_grammar_catalog,
     quick_deck_agent_brief,
     route_composition_grammars,
@@ -151,8 +150,11 @@ class TasteGrammarCatalogTests(unittest.TestCase):
             candidates[1]["story_shape"]["stages"],
         )
         fast = quick_deck_agent_brief(route, slide_count=8, agent_profile="luna")
+        allowed = fast["renderer"]
         for slide in fast["route_candidates"][0]["starter_sequence"]:
-            self.assertIn(slide["variant"], V2_ROLE_VARIANT_CANDIDATES[slide["role"]])
+            role = slide["role"]
+            variants = [*allowed["role_variants"][role], *allowed["fallback_role_variants"].get(role, [])]
+            self.assertIn(slide["variant"], variants)
 
     def test_catalog_cardinality_and_preset_distribution(self) -> None:
         taste_summary = validate_taste_grammar_catalog()

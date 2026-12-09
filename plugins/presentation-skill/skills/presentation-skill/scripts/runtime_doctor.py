@@ -19,7 +19,8 @@ from typing import Any
 SCHEMA_VERSION = "runtime_doctor_v1"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 REQUIREMENTS = Path(__file__).with_name("requirements-runtime.txt")
-MINIMUM_PYTHON = (3, 10)
+MINIMUM_PYTHON = (3, 12)  # Required by the pinned NumPy release.
+MINIMUM_NODE = (20, 9)  # Required by the pinned sharp release.
 IMPORT_NAMES = {
     "python-pptx": "pptx",
     "pillow": "PIL",
@@ -257,9 +258,10 @@ def _probe_node_packages(node_binary: str, packages: tuple[str, ...]) -> dict[st
 
 def inspect_node_runtime() -> dict[str, Any]:
     failures: list[str] = []
+    minimum_node = ".".join(map(str, MINIMUM_NODE))
     node_binary = shutil.which("node")
     if not node_binary:
-        failures.append("Node.js binary 'node' not found in PATH; install Node.js 18+ and run npm install")
+        failures.append(f"Node.js binary 'node' not found in PATH; install Node.js {minimum_node}+ and run npm install")
         return {
             "passed": False,
             "checked": True,
@@ -281,8 +283,11 @@ def inspect_node_runtime() -> dict[str, Any]:
         timeout=10,
     )
     node_version = (version_run.stdout or version_run.stderr or "").strip() or None
-    if version_run.returncode != 0:
+    version_match = re.match(r"^v(\d+)\.(\d+)\.\d+", node_version or "")
+    if version_run.returncode != 0 or version_match is None:
         failures.append(f"Could not determine Node.js version ({node_version or 'non-zero exit'})")
+    elif tuple(map(int, version_match.groups())) < MINIMUM_NODE:
+        failures.append(f"Node.js {minimum_node} or newer is required (found {node_version})")
 
     probed = _probe_node_packages(node_binary, REQUIRED_NODE_PACKAGES)
     packages: list[dict[str, Any]] = []
@@ -458,6 +463,12 @@ def _print_human_report(status: dict[str, Any]) -> None:
 
 
 def bootstrap_runtime() -> int:
+    if sys.version_info < MINIMUM_PYTHON:
+        required = ".".join(map(str, MINIMUM_PYTHON))
+        actual = ".".join(map(str, sys.version_info[:3]))
+        print(f"FAIL Cannot bootstrap with Python {actual}. Run setup with Python {required} or newer.")
+        return 1
+
     try:
         load_pins()
     except (OSError, ValueError) as exc:

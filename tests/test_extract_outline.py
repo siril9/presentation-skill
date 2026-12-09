@@ -5,9 +5,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
+from io import BytesIO
 from pathlib import Path
 
+from openpyxl import load_workbook
 from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches, Pt
 
 
@@ -80,6 +85,154 @@ def _make_sample_pptx(path: Path) -> None:
 
 
 class ExtractOutlineAndStyleTests(unittest.TestCase):
+    def test_extract_chart_data_round_trips_to_editable_charts(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="extract-chart-roundtrip-") as tmp:
+            root = Path(tmp)
+            source = root / "source.pptx"
+            outline_path = root / "outline.json"
+            rebuilt = root / "rebuilt.pptx"
+            presentation = Presentation()
+            presentation.slide_width, presentation.slide_height = Inches(13.333), Inches(7.5)
+            cover = presentation.slides.add_slide(presentation.slide_layouts[0])
+            cover.shapes.title.text = "Regional margins"
+            cover.placeholders[1].text = "Observed and target values for the regional operating review"
+            categories = ["East", "North & South", "West"]
+            expected_series = [("Observed", [0.125, -7.75, 0]), ("Target", [1, -0.0015, 125])]
+            types = (XL_CHART_TYPE.BAR_CLUSTERED, XL_CHART_TYPE.COLUMN_CLUSTERED, XL_CHART_TYPE.LINE)
+            for chart_type in types:
+                slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+                slide.shapes.title.text = f"Margins in {chart_type.name.replace('_', ' ').lower()} form"
+                data = CategoryChartData()
+                data.categories = categories
+                for name, values in expected_series:
+                    data.add_series(name, values)
+                slide.shapes.add_chart(
+                    chart_type, Inches(2), Inches(2), Inches(7), Inches(4), data
+                )
+                footer = slide.shapes.add_textbox(Inches(1), Inches(7), Inches(11), Inches(0.3))
+                footer.text = "Source: Regional margin report"
+            presentation.save(source)
+            original_pptx = source.read_bytes()
+
+            result = subprocess.run(
+                [sys.executable, str(PRESENT), "extract-outline", "--input", str(source),
+                 "--output", str(outline_path)],
+                cwd=root, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("Native charts omitted", result.stderr)
+            original_outline = outline_path.read_bytes()
+            outline = json.loads(original_outline)
+            self.assertNotIn("extraction_warnings", outline)
+            for index, slide in enumerate(outline["slides"][1:]):
+                self.assertEqual(slide["variant"], "chart")
+                self.assertEqual(slide["sources"], ["Regional margin report"])
+                self.assertEqual(slide["chart"]["categories"], categories)
+                self.assertEqual(
+                    [(series["name"], series["values"]) for series in slide["chart"]["series"]],
+                    expected_series,
+                )
+                if index < 2:
+                    self.assertEqual(slide["chart"]["options"]["barDir"], ("bar", "col")[index])
+                else:
+                    self.assertEqual(slide["chart"]["type"], "line")
+
+            result = subprocess.run(
+                [sys.executable, str(PRESENT), "finalize", "--outline", str(outline_path),
+                 "--output", str(rebuilt), "--qa-dir", str(root / "qa"), "--skip-render"],
+                cwd=root, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(source.read_bytes(), original_pptx)
+            self.assertEqual(outline_path.read_bytes(), original_outline)
+            for slide, expected_type in zip(list(Presentation(rebuilt).slides)[1:], types, strict=True):
+                chart, = [shape.chart for shape in slide.shapes if shape.has_chart]
+                if expected_type == XL_CHART_TYPE.LINE:
+                    self.assertIn(chart.chart_type, (XL_CHART_TYPE.LINE, XL_CHART_TYPE.LINE_MARKERS))
+                else:
+                    self.assertEqual(chart.chart_type, expected_type)
+                self.assertEqual([category.label for category in chart.plots[0].categories], categories)
+                self.assertEqual(
+                    [(series.name, list(series.values)) for series in chart.series], expected_series
+                )
+                with warnings.catch_warnings():
+                    warnings.filterwarnings("ignore", message="Workbook contains no stylesheet")
+                    workbook = load_workbook(BytesIO(chart.part.chart_workbook.xlsx_part.blob), read_only=True)
+                try:
+                    header, *rows = list(workbook.active.values)
+                    self.assertEqual(workbook.active["B4"].data_type, "n")
+                    self.assertEqual(header[1:], tuple(name for name, _ in expected_series))
+                    self.assertEqual(
+                        rows,
+                        [
+                            (category, *(series[1][index] for series in expected_series))
+                            for index, category in enumerate(categories)
+                        ],
+                    )
+                finally:
+                    workbook.close()
+
+    def test_extract_outline_reports_omitted_charts_and_keeps_long_bullet_lists(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="extract-outline-loss-") as tmp:
+            root = Path(tmp)
+            source = root / "source.pptx"
+            extracted = root / "outline.json"
+            presentation = Presentation()
+            cover = presentation.slides.add_slide(presentation.slide_layouts[0])
+            cover.shapes.title.text = "Evidence review"
+            chart_slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+            chart_slide.shapes.title.text = "Margin by year"
+            chart_data = CategoryChartData()
+            chart_data.categories = ["2024", "2025"]
+            chart_data.add_series("Margin", [15, 29])
+            group = chart_slide.shapes.add_group_shape()
+            group.shapes.add_chart(
+                XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(7), Inches(4), chart_data
+            )
+            bullet_slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+            bullet_slide.shapes.title.text = "Checklist"
+            bullets = [f"Retain item {index}." for index in range(1, 8)]
+            box = bullet_slide.shapes.add_textbox(Inches(1), Inches(2), Inches(7), Inches(4))
+            box.text = "\n".join(bullets)
+            combined = presentation.slides.add_slide(presentation.slide_layouts[5])
+            combined.shapes.title.text = "Chart and interpretation"
+            combined.shapes.add_chart(
+                XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(5), Inches(4), chart_data
+            )
+            body = combined.shapes.add_textbox(Inches(7), Inches(2), Inches(2), Inches(1))
+            body.text = "Two clear trends"
+            stacked = presentation.slides.add_slide(presentation.slide_layouts[5])
+            stacked.shapes.title.text = "Stacked margin by year"
+            stacked.shapes.add_chart(
+                XL_CHART_TYPE.COLUMN_STACKED, Inches(1), Inches(2), Inches(7), Inches(4), chart_data
+            )
+            incomplete = presentation.slides.add_slide(presentation.slide_layouts[5])
+            incomplete.shapes.title.text = "Incomplete margin by year"
+            partial_data = CategoryChartData()
+            partial_data.categories = ["2024", "2025"]
+            partial_data.add_series("Margin", [15, None])
+            incomplete.shapes.add_chart(
+                XL_CHART_TYPE.LINE, Inches(1), Inches(2), Inches(7), Inches(4), partial_data
+            )
+            presentation.save(source)
+
+            result = subprocess.run(
+                [sys.executable, str(PRESENT), "extract-outline", "--input", str(source), "--output", str(extracted)],
+                cwd=root,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            outline = json.loads(extracted.read_text(encoding="utf-8"))
+            warnings = outline["extraction_warnings"]
+            self.assertEqual([warning["slide_index"] for warning in warnings], [2, 4, 5, 6])
+            self.assertTrue(all(warning["code"] == "native_charts_omitted" for warning in warnings))
+            self.assertIn("slide 2: Native charts omitted (1)", result.stderr)
+            self.assertIn("other content", warnings[1]["message"])
+            self.assertIn("type or plot combination", warnings[2]["message"])
+            self.assertIn("missing numeric values", warnings[3]["message"])
+            self.assertEqual(outline["slides"][2]["bullets"], bullets)
+
     def test_extract_outline_format_round_trips_through_preflight_and_build(self) -> None:
         with tempfile.TemporaryDirectory(prefix="extract-outline-roundtrip-") as tmp:
             root = Path(tmp)

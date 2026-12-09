@@ -123,6 +123,20 @@ test('native value labels retain fractions and compact bar categories reflow wit
   assert.equal(explicit.options.dataLabelFormatCode, '0.00');
 });
 
+test('a decision slide renders each bullet once and shows an optional authored takeaway', () => {
+  const bullets = ['Extend the evening pickup pilot.', 'Review the next four Fridays.'];
+  for (const extra of [{}, { takeaway: 'Revisit the decision after the review.' }]) {
+    const data = { role: 'decision', variant: 'standard', title: 'Next steps', bullets, ...extra };
+    const ops = capture(renderers.renderStandard, data, presetFor('data-heavy-boardroom', 'consulting-answer-pyramid'));
+    const visible = ops.filter((op) => op.kind === 'text')
+      .map((op) => Array.isArray(op.text) ? op.text.map((run) => run.text).join('') : op.text)
+      .join(' ').replace(/\s+/g, ' ');
+    for (const line of [...bullets, ...Object.values(extra)]) {
+      assert.equal(visible.split(line).length - 1, 1, line);
+    }
+  }
+});
+
 test('anonymous decision bullets use neutral labels while explicit recipe slots retain their names', () => {
   const cases = [
     ['lab-report', 'scientific-evidence-plate', [
@@ -190,6 +204,33 @@ test('normalizer retains string facts as labels without inventing numeric values
     assert.deepEqual(source, before);
     const ops = capture(renderers.renderChart, normalized, presetFor('lab-report'));
     for (const label of labels) assert.ok(ops.some((op) => op.kind === 'text' && op.text === label), label);
+  }
+});
+
+test('a sparse executive ledger uses the available width and measured native rows', () => {
+  const data = {
+    type: 'content', role: 'table', variant: 'table', title: 'Central logged more pickups',
+    subtitle: 'Four pilot Fridays with equal staffed hours at both branches',
+    table: {
+      headers: ['Branch', 'Logged pickups', 'Staffed hours', 'Pickups per staffed hour'],
+      rows: [['Central', '48', '12', '4.0'], ['East', '18', '12', '1.5']],
+      column_weights: [1, 1.3, 1.2, 1.85],
+    },
+    sources: ['Pilot desk log, supplied totals'],
+  };
+  const preset = presetFor('data-heavy-boardroom', 'consulting-answer-pyramid');
+  const nativeTable = (slideData) => capture(renderers.renderTable, slideData, preset)
+    .find((operation) => operation.kind === 'table');
+  const sparse = nativeTable(data);
+  assert.deepEqual(sparse.rows.map((row) => row.map((cell) => cell.text)), [data.table.headers, ...data.table.rows]);
+  assert.ok(sparse.rows.every((row) => row.every((cell) => cell.options.fontSize >= 16)));
+  assert.ok(sparse.options.w >= 8.9, 'the table occupies the unused readout width');
+  assert.ok(sparse.options.h < 2.5, 'the rows do not stretch to the body height');
+
+  for (const extra of [{ interpretation: 'Compare rates before extending the pilot.' },
+    { role_layout_variant: 'dense' }, { role_layout_variant: 'alternate' }, { table_treatment: 'readout-sidecar' }]) {
+    const withRail = nativeTable({ ...data, ...extra });
+    assert.ok(withRail.options.w < 7, JSON.stringify(extra));
   }
 });
 

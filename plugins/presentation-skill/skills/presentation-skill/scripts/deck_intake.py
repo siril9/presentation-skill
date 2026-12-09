@@ -17,8 +17,8 @@ ANSWER_ALIASES = {
     "visual_source_policy": "evidence",
 }
 DEFAULTS = {
-    "audience": "General professional audience.",
-    "purpose": "Explain the topic without inventing a decision or recommendation.",
+    "audience": "Use the audience in the request, or a general professional audience when unspecified.",
+    "purpose": "Follow the requested outcome, or explain the topic if the request gives none.",
     "evidence": "Use supplied evidence; label gaps and synthetic examples; invent no facts or citations.",
     "style": "Use a topic-fit route; no extra style audition by default.",
 }
@@ -30,7 +30,7 @@ QUESTIONS = {
 }
 # Only explicit signals suppress a question; structured answers take precedence.
 ANSWER_SIGNALS = {
-    "audience": r"\baudience\s*[:=]|\bfor\s+(?:the\s+)?(?:board|investors?|executives?|students?|patients?|clinicians?|researchers?|engineers?|staff|managers?|beginners?|experts?|children|general public)\b",
+    "audience": r"\baudience\s*[:=]|\bfor\s+(?:the\s+)?(?:board|investors?|executives?|students?|patients?|clinicians?|researchers?|engineers?|staff|managers?|beginners?|experts?|children|general public)\b|\b(?:for|help|brief|address)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+){0,2}(?:directors?|coordinators?|committee|council|trustees?)\b",
     "purpose": r"\b(?:purpose|goal|outcome)\s*[:=]|\b(?:explain|teach|inform|persuade|recommend|approve|train|educate|pitch|decide|compare)\b",
     "evidence": r"\b(?:evidence|sources?|data)\s*[:=]|\b(?:attached|provided|supplied|synthetic|illustrative|no data|no sources|primary sources|official sources)\b|\.(?:csv|xlsx|pdf)\b",
     "style": r"\bstyle\s*[:=]|\b(?:minimalist|editorial|lab-report|monochrome|dark theme|light theme)\b|\b(?:use|match|follow)\s+(?:the\s+)?(?:brand|reference|template|existing|attached)\b",

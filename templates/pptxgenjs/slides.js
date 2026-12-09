@@ -3275,15 +3275,9 @@ function renderStandard(pptx, slide, slideData, preset) {
         .replace(/(^|[\s/_-])\w/g, (match) => match.toUpperCase()),
       body: decisionBodies[index],
     }));
-    const decisionSlideData = {
-      ...slideData,
-      summary_callout: safeText(
-        slideData.summary_callout || slideData.takeaway || rawBullets[0] || slideData.body,
-      ),
-    };
     renderDecisionContract(
       slide,
-      decisionSlideData,
+      slideData,
       preset,
       header,
       decisionContract,
@@ -6656,6 +6650,9 @@ function renderOrdinaryTableContract(slide, slideData, preset, header, table, co
   const metadataFont = roleMetadataFont(preset, 9);
   const captionFont = Math.max(metadataFont, Number(preset.readability_contract?.min_caption_pt) || 9);
   const caption = [table.caption, ...(table.footnotes || [])].map((text) => safeText(text)).filter(Boolean).join('\n');
+  const sparseLedger = contract.system_id === 'table-executive-ledger' && contract.variant === 'primary'
+    && table.rows.length <= 3 && !indexBox && !readout && !caption && !table.table_treatment;
+  if (sparseLedger) tableBox = { ...body };
   const treatment = normalizeTableTreatment(slideData.table_treatment || table.table_treatment, preset.table_treatment);
   const options = tableTreatmentOptions(treatment, preset, false);
   options.bodyFontSize = Math.max(8, roleBodyFont(preset, options.bodyFontSize));
@@ -6773,7 +6770,13 @@ function renderOrdinaryTableContract(slide, slideData, preset, header, table, co
     availableH += recovered;
   }
   reserveBottom({ ...tableBox, h: availableH }, [], minimumTableH, `Table '${contract.system_id}' rows, caption and readout`);
-  const tableH = Math.min(availableH, Math.max(minimumTableH, tableBox.h - captionH - captionGap));
+  // Give a short ledger enough presence as the sole evidence object, with space
+  // below it and its top near the title or subtitle that labels it.
+  const desiredTableH = sparseLedger
+    ? Math.max(availableH * 2 / 3, minimumTableH + rows.length * 0.28)
+    : tableBox.h - captionH - captionGap;
+  const tableH = Math.min(availableH, Math.max(minimumTableH, desiredTableH));
+  if (sparseLedger) tableBox.y += Math.min(0.24, (availableH - tableH) / 2);
   const spare = (tableH - minimumTableH) / rows.length;
   const rowH = minimumRows.map((height) => height + spare);
   const addIndex = () => {

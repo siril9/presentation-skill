@@ -1,6 +1,6 @@
 {
   "name": "presentation-skill",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Source-first PowerPoint compiler, design-system router, and QA loop for coding agents",
   "license": "MIT",
   "private": false,

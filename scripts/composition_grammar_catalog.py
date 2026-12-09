@@ -46,7 +46,7 @@ REQUESTED_VARIANT_HINTS = {
     "matrix": ("matrix", "quadrant", "2x2"),
     "timeline": ("timeline", "roadmap", "milestones"),
     "flow": ("flow", "process", "workflow", "architecture"),
-    "stats": ("stats", "metrics", "kpis", "dashboard"),
+    "stats": ("stats", "metrics", "kpi", "dashboard"),
     "kpi-hero": ("hero metric", "big number", "single kpi"),
 }
 
@@ -87,7 +87,7 @@ def _requested_variants(text: str) -> list[str]:
     return [
         variant
         for variant, hints in REQUESTED_VARIANT_HINTS.items()
-        if any(hint in lower for hint in hints)
+        if any(re.search(rf"(?<!\w){re.escape(hint)}(?:s|es)?(?!\w)", lower) for hint in hints)
     ]
 
 
@@ -302,7 +302,14 @@ def route_composition_grammars(
         record["route_score"] = score
         record["selection_reasons"] = reasons or ["stable catalog fallback"]
         scored.append(record)
-    scored.sort(key=lambda item: (-int(item.get("route_score") or 0), str(item.get("grammar_id") or "")))
+    # In the absence of a signal, offer general-purpose composition first.
+    # Alphabetical order previously made an unrelated topic a clinical pathway.
+    fallback_order = {"editorial-spread": 0, "consulting-answer-pyramid": 1}
+    scored.sort(key=lambda item: (
+        -item["route_score"],
+        fallback_order.get(item["grammar_id"], 2),
+        item["grammar_id"],
+    ))
     locked_id = PRESET_TO_GRAMMAR.get(style_preset) if style_preset else None
     primary = next((record for record in scored if record.get("grammar_id") == locked_id), None)
     primary = primary or (scored[0] if scored else {})
@@ -371,66 +378,44 @@ V2_ROLE_VARIANT_CANDIDATES = _RENDERER_CAPABILITIES["role_variants"]
 FALLBACK_ROLE_VARIANT_CANDIDATES = _RENDERER_CAPABILITIES["fallback_role_variants"]
 
 
-def _starter_sequence_for_candidate(candidate: dict[str, Any], slide_count: int) -> list[dict[str, Any]]:
-    slide_count = max(3, min(30, slide_count))
-    arc = _as_dict(candidate.get("narrative_arc"))
-    stages = [str(value) for value in _as_list(arc.get("stages")) if str(value).strip()]
-    role_map = _as_dict(candidate.get("role_variant_map"))
+_STARTER_EVIDENCE = {
+    "chart": ("chart", "Measured pattern"),
+    "table": ("table", "Exact values or criteria"),
+    "scientific-figure": ("evidence", "Finding in the source figure"),
+    "image-sidebar": ("evidence", "Image and interpretation"),
+    "lab-run-results": ("table", "Result and acceptance threshold"),
+    "comparison-2col": ("comparison", "Options on shared criteria"),
+    "matrix": ("decision", "Decision across two dimensions"),
+    "timeline": ("evidence", "Dated change or milestones"),
+    "flow": ("evidence", "Documented method stages"),
+    "stats": ("evidence", "Measures needed for interpretation"),
+    "kpi-hero": ("decision", "One consequential reported value"),
+}
 
-    def variant_for(role: str, fallback: str, map_key: str | None = None) -> str:
-        supported = [str(value) for value in V2_ROLE_VARIANT_CANDIDATES.get(role, [])]
-        requested = str(role_map.get(map_key or role) or "").strip()
-        if requested in supported:
-            return requested
-        preferred = [
-            str(value)
-            for value in _as_list(candidate.get("preferred_variants"))
-            if str(value) in supported
-        ]
-        if preferred:
-            return preferred[0]
-        return fallback if fallback in supported else supported[0]
 
-    middle_blueprint = [
-        ("evidence", variant_for("evidence", "stats"), "establish context and stakes"),
-        ("chart", variant_for("chart", "chart", "data"), "show the decisive quantitative evidence"),
-        ("comparison", variant_for("comparison", "comparison-2col"), "compare alternatives or tradeoffs"),
-        ("decision", variant_for("decision", "matrix"), "state the recommendation and guardrails"),
-        ("evidence", "timeline", "show implementation, ownership, or sequence"),
-        ("evidence", "cards-2", "add one bounded proof or implication"),
-        ("decision", "standard", "close an unresolved decision or action"),
+def _starter_sequence(slide_count: int, requested_variants: list[str]) -> list[dict[str, Any]]:
+    """Suggest supported starting layouts without assuming the brief supplied data."""
+    middle_count = slide_count - 2
+    evidence = []
+    for variant in requested_variants:
+        shape = _STARTER_EVIDENCE.get(variant)
+        if shape:
+            role, intent = shape
+            evidence.append((role, variant, intent))
+    evidence = evidence[:middle_count]
+    if not evidence:
+        evidence.append(("evidence", "standard", "Leading finding or example"))
+    secondary = ("evidence", "standard", "Support or limit")
+    entries = [
+        ("title", "title", "Governing question or answer"),
+        *evidence,
+        *([secondary] * (middle_count - len(evidence))),
+        ("decision", "standard", "Supported implication or action"),
     ]
-    middle_count = max(1, slide_count - 2)
-    selected = middle_blueprint[:middle_count]
-    while len(selected) < middle_count:
-        selected.append(middle_blueprint[(len(selected) - len(middle_blueprint)) % len(middle_blueprint)])
-    sequence: list[dict[str, Any]] = [
-        {
-            "slide": 1,
-            "role": "title",
-            "variant": "title",
-            "intent": stages[0] if stages else "governing question or answer",
-        }
+    return [
+        {"slide": index, "role": role, "variant": variant, "intent": intent}
+        for index, (role, variant, intent) in enumerate(entries, start=1)
     ]
-    for index, (role, variant, story_job) in enumerate(selected, start=2):
-        stage_index = min(index - 1, max(0, len(stages) - 1))
-        sequence.append(
-            {
-                "slide": index,
-                "role": role,
-                "variant": variant,
-                "intent": stages[stage_index] if stages else story_job,
-            }
-        )
-    sequence.append(
-        {
-            "slide": slide_count,
-            "role": "references",
-            "variant": "table",
-            "intent": stages[-1] if stages else "sources and accountability",
-        }
-    )
-    return sequence
 
 
 def quick_deck_agent_brief(
@@ -503,7 +488,9 @@ def quick_deck_agent_brief(
             }
         )
         if profile == "fast":
-            route_candidates[-1]["starter_sequence"] = _starter_sequence_for_candidate(candidate, slide_count)
+            route_candidates[-1]["starter_sequence"] = _starter_sequence(
+                slide_count, _as_list(route.get("requested_variants")),
+            )
         if len(route_candidates) == candidate_limit:
             break
     visual_hints = select_visual_reference_hints(
@@ -528,7 +515,7 @@ def quick_deck_agent_brief(
             "style_preset": primary.get("style_preset"),
             "grammar_id": primary.get("grammar_id"),
         },
-        "story_guidance": "Use only the chosen candidate's story hints. Derive slide order and evidence shapes from the argument, not a fixed template.",
+        "story_guidance": "Lead with the audience's question or answer, then the evidence, its limits, and implication. Use starter layouts only where the material supports them.",
         "requested_variants": route.get("requested_variants"),
         "renderer": {
             "role_variants": V2_ROLE_VARIANT_CANDIDATES,
@@ -548,11 +535,11 @@ def quick_deck_agent_brief(
                 "readability_contract": readability_contract,
             },
             "slide_common": {
-                "type": "title | content",
+                "type": "title | section | content",
                 "role": "editable structure from renderer.role_variants or fallback_role_variants",
                 "variant": "supported variant for that role; prefer the actual evidence shape",
                 "slide_intent": "topic-specific story job",
-                "title": "assertion or governing question",
+                "title": "claim or governing question specific to this slide",
                 "sources": ["stable source IDs such as S1"],
             },
             "payload_by_variant": {
@@ -564,6 +551,8 @@ def quick_deck_agent_brief(
                 "comparison-2col": ["left: {title, bullets}", "right: {title, bullets}"],
                 "matrix": ["quadrants: exactly 4 {title, body} objects", "summary_callout?"],
                 "standard": ["bullets: [text]"],
+                "split": ["bullets: [text]", "highlights: [checklist item]"],
+                "kpi-hero": ["value: headline number with unit", "label", "context?"],
                 "timeline": ["milestones: [{label, title, body}]"],
                 "flow": ["flow_steps: 2-4 {title, detail?} stages for native editable methods; do not invent missing stages"],
                 "image-sidebar": ["assets.hero_image: local slide-ready figure", "sidebar_sections: [{title, body}]", "caption?", "image_sidebar_mode: analysis-rail | evidence-mosaic | editorial-atlas"],
@@ -578,14 +567,13 @@ def quick_deck_agent_brief(
             },
         },
         "authoring_rules": [
-            "Choose a preset/grammar for audience and evidence. Honor style locks; fallback if uncertain.",
-            "Story hints and starter_sequence are optional; let evidence determine the argument.",
-            "Use supported role/variant pairs; prefer real figures, tables and native methods to generic cards.",
-            "Lab: size evidence first, then interpretation/limits. Plot labels >=13pt at inserted size. Retain units, denominators and captions; no private data in public examples.",
-            "At most two consecutive slides use the same concrete variant.",
+            "Choose a preset and grammar for the audience and evidence. Honor style locks.",
+            "Use charts for patterns, tables for exact values, figures for visual evidence, native flow for methods, and plain text for synthesis.",
+            "Keep type, margins and footers consistent. Change layout at story turns.",
+            "Size evidence first. Preserve units, denominators, captions and limits. Plot labels >=13pt at inserted size.",
             "Shorten or split before shrinking below readability floors.",
-            "No invented evidence/citations; label synthetic data. Every profile needs QA and rendered review.",
-            "Check values, units, denominators, caveats and sources against evidence. Layout QA is not fact checking.",
+            "Verify claims against sources. Use footer IDs and add references when needed or requested.",
+            "Label assumptions. Run present.py validate, then finalize and inspect the renders.",
         ],
         "commands": {
             "finalize": (

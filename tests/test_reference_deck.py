@@ -334,6 +334,65 @@ class ReferenceDeckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "out of bounds"):
                 patch_reference_deck(input_path=source, patch_path=oob_plan, output_path=root / "oob-out.pptx")
 
+    def test_mixed_style_cell_accepts_single_span_edit_and_rejects_ambiguous_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.pptx"
+            output = root / "patched.pptx"
+            plan_path = root / "plan.json"
+            presentation = Presentation()
+            slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+            table = slide.shapes.add_table(1, 1, Inches(1), Inches(1), Inches(5), Inches(1)).table
+            paragraph = table.cell(0, 0).text_frame.paragraphs[0]
+            first = paragraph.add_run()
+            first.text, first.font.bold = "Orange ", True
+            second = paragraph.add_run()
+            second.text, second.font.italic = "blue", True
+            presentation.save(source)
+            original_bytes = source.read_bytes()
+
+            manifest = inspect_reference_deck(source)
+            item = manifest["slides"][0]
+            element = item["elements"][0]
+            operation = {
+                "action": "replace_table_cell",
+                "slide_id": item["slide_id"],
+                "element_id": element["element_id"],
+                "row": 0,
+                "col": 0,
+                "expected_text_sha256": element["table"]["cells"][0]["text_sha256"],
+            }
+            plan = {
+                "schema_version": "reference_deck_patch_v1",
+                "source_manifest_sha256": manifest["manifest_sha256"],
+                "operations": [operation],
+            }
+            cli = SCRIPTS / "present.py"
+            command = [
+                sys.executable, str(cli), "patch", "--input", str(source),
+                "--patch", str(plan_path), "--output", str(output),
+            ]
+            operation["text"] = "Orange green"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            result = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True)
+            self.assertTrue(json.loads(result.stdout)["passed"])
+            patched_runs = Presentation(output).slides[0].shapes[0].table.cell(0, 0).text_frame.paragraphs[0].runs
+            self.assertEqual([(r.text, r.font.bold, r.font.italic) for r in patched_runs], [
+                ("Orange ", True, None), ("green", None, True)
+            ])
+
+            output_bytes = output.read_bytes()
+            for text in ("Red green", "Orange dark blue"):
+                with self.subTest(text=text):
+                    operation["text"] = text
+                    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+                    result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn("formatting runs", result.stderr)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertEqual(source.read_bytes(), original_bytes)
+                    self.assertEqual(output.read_bytes(), output_bytes)
+
     def test_pptxgenjs_duplicate_shape_id_table_cell_patch_and_preservation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

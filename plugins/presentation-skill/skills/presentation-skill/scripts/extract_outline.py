@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
 from typing import Any
 
 from pptx import Presentation
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.oxml.ns import nsmap
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -43,6 +46,14 @@ CHROME_LABELS = {
     "contents",
     "timeline",
 }
+
+CHART_TYPES = {
+    XL_CHART_TYPE.BAR_CLUSTERED: ("bar", "bar"),
+    XL_CHART_TYPE.COLUMN_CLUSTERED: ("bar", "col"),
+    XL_CHART_TYPE.LINE: ("line", None),
+    XL_CHART_TYPE.LINE_MARKERS: ("line", None),
+}
+CHART_NAMESPACES = nsmap("c")
 
 
 def _shape_max_font_pt(shape: Any) -> float:
@@ -175,6 +186,110 @@ def _extract_tables(slide: Any) -> list[dict[str, Any]]:
     return tables
 
 
+def _count_charts(shapes: Any) -> int:
+    return sum(
+        int(getattr(shape, "has_chart", False))
+        + _count_charts(getattr(shape, "shapes", ()))
+        for shape in shapes
+    )
+
+
+def _read_chart_points(cache: Any, points_path: str = "c:pt") -> list[str] | None:
+    count = cache.find("c:ptCount", namespaces=CHART_NAMESPACES)
+    points = cache.findall(points_path, namespaces=CHART_NAMESPACES)
+    if count is None or count.get("val") != str(len(points)) or not points:
+        return None
+    indexed: dict[int, str] = {}
+    for point in points:
+        index = int(point.get("idx", "-1"))
+        value = point.findtext("c:v", namespaces=CHART_NAMESPACES)
+        if index in indexed or not value:
+            return None
+        indexed[index] = value
+    if sorted(indexed) != list(range(len(points))):
+        return None
+    return [indexed[index] for index in range(len(points))]
+
+
+def _read_chart_labels(series: Any) -> list[str] | None:
+    string_caches = series.xpath("c:cat/c:strRef/c:strCache | c:cat/c:strLit")
+    if len(string_caches) == 1:
+        return _read_chart_points(string_caches[0])
+    multi_level = series.xpath("c:cat/c:multiLvlStrRef/c:multiLvlStrCache")
+    if len(multi_level) == 1 and len(multi_level[0].findall("c:lvl", namespaces=CHART_NAMESPACES)) == 1:
+        return _read_chart_points(multi_level[0], "c:lvl/c:pt")
+    return None
+
+
+def _read_chart_name(series: Any) -> str:
+    names = series.xpath("c:tx/c:v/text()")
+    if not names:
+        caches = series.xpath("c:tx/c:strRef/c:strCache")
+        names = (_read_chart_points(caches[0]) or []) if len(caches) == 1 else []
+    return names[0] if len(names) == 1 else ""
+
+
+def _rebuildable_chart(
+    slide: Any, title_shape: Any, chart_count: int, slide_height: float
+) -> tuple[dict[str, Any] | None, str]:
+    direct_charts = [shape for shape in slide.shapes if shape.has_chart]
+    if chart_count != 1 or len(direct_charts) != 1 or title_shape is None:
+        return None, "Only a titled slide with one ungrouped chart is supported."
+
+    chart_shape = direct_charts[0]
+    for shape in slide.shapes:
+        if shape._element is title_shape._element or shape._element is chart_shape._element:
+            continue
+        if shape.has_text_frame and (
+            not shape.text.strip() or shape.top / EMU_PER_INCH >= slide_height - 0.72
+        ):
+            continue
+        return None, "The slide includes other content beside its chart."
+
+    try:
+        chart = chart_shape.chart
+        if len(chart.plots) != 1:
+            return None, "The chart type or plot combination is unsupported."
+        chart_type_options = CHART_TYPES.get(chart.chart_type)
+        if chart_type_options is None:
+            return None, "The chart type or plot combination is unsupported."
+        chart_type, bar_dir = chart_type_options
+        stored_series = list(chart.series)
+        ordered = {int(series._element.xpath("c:order/@val")[0]): series for series in stored_series}
+        if not ordered or len(ordered) != len(stored_series) or sorted(ordered) != list(range(len(ordered))):
+            return None, "The chart series order is ambiguous."
+
+        categories = None
+        series_payload = []
+        for index in range(len(ordered)):
+            series = ordered[index]
+            element = series._element
+            name = _read_chart_name(element)
+            labels = _read_chart_labels(element)
+            if not name or name != name.strip() or not labels or any(
+                not label or label != label.strip() for label in labels
+            ):
+                return None, "The chart requires named series and complete, single-level text categories."
+            if categories is not None and labels != categories:
+                return None, "The series use different category labels or order."
+            categories = labels
+            caches = element.xpath("c:val/c:numRef/c:numCache | c:val/c:numLit")
+            points = _read_chart_points(caches[0]) if len(caches) == 1 else None
+            if points is None or len(points) != len(labels):
+                return None, "The chart has missing numeric values or category positions."
+            values = [float(point) for point in points]
+            if not all(math.isfinite(value) for value in values):
+                return None, "The chart contains non-finite numeric values."
+            series_payload.append({"name": name, "values": values})
+    except (AttributeError, IndexError, KeyError, NotImplementedError, TypeError, ValueError):
+        return None, "The chart data could not be read from the PowerPoint chart cache."
+
+    payload = {"type": chart_type, "categories": categories, "series": series_payload}
+    if bar_dir:
+        payload["options"] = {"barDir": bar_dir}
+    return payload, ""
+
+
 def _notes_text(slide: Any) -> str:
     if not getattr(slide, "has_notes_slide", False):
         return ""
@@ -302,10 +417,26 @@ def extract_rebuildable_outline(
     slide_w_in = float(presentation.slide_width) / EMU_PER_INCH
     slide_h_in = float(presentation.slide_height) / EMU_PER_INCH
     outline_slides: list[dict[str, Any]] = []
+    extraction_warnings: list[dict[str, Any]] = []
     deck_title = fallback_title
 
     for idx, slide in enumerate(presentation.slides, start=1):
         title_shape, title, title_font_pt = _best_title_shape(slide, slide_h_in)
+        chart_count = _count_charts(slide.shapes)
+        chart_payload = None
+        if chart_count:
+            chart_payload, warning = _rebuildable_chart(slide, title_shape, chart_count, slide_h_in)
+            if warning:
+                extraction_warnings.append(
+                    {
+                        "slide_index": idx,
+                        "code": "native_charts_omitted",
+                        "message": (
+                            f"Native charts omitted ({chart_count}). {warning} "
+                            "Recover their labels and values from the source PPTX before rebuilding."
+                        ),
+                    }
+                )
         tables = _extract_tables(slide)
         table_headers = {
             header.strip().lower()
@@ -360,6 +491,22 @@ def extract_rebuildable_outline(
 
         body_blocks.sort(key=lambda item: (round(item["top"], 2), round(item["left"], 2)))
         footer, sources = _split_footer_and_sources(footer_parts)
+
+        if chart_payload is not None:
+            if idx == 1:
+                deck_title = title
+            outline_slides.append({
+                "slide_id": f"slide-{idx}",
+                "type": "content",
+                "role": "chart",
+                "variant": "chart",
+                "title": title,
+                "chart": chart_payload,
+                **({"sources": sources} if sources else {}),
+                **({"footer": footer} if footer else {}),
+                **({"notes": notes} if notes else {}),
+            })
+            continue
 
         # Slide 1: Cover slide.
         if idx == 1:
@@ -472,17 +619,13 @@ def extract_rebuildable_outline(
                     seen.add(line)
                     bullets.append(line)
 
-        if not subtitle and len(bullets) >= 2 and len(bullets[0]) <= 110 and len(remaining_blocks) == 1:
-            # Keep all bullets inside a single-textbox bullet list without promoting bullet 1 to subtitle.
-            pass
-
         slide_obj = {
             "slide_id": f"slide-{idx}",
             "type": "content",
             "role": "decision" if len(bullets) <= 5 else "evidence",
             "variant": "standard",
             "title": title or f"Slide {idx}",
-            "bullets": bullets[:6],
+            "bullets": bullets,
         }
         if subtitle:
             slide_obj["subtitle"] = subtitle
@@ -494,7 +637,7 @@ def extract_rebuildable_outline(
             slide_obj["notes"] = notes
         outline_slides.append(slide_obj)
 
-    return {
+    outline = {
         "title": deck_title,
         "deck_style": {
             "style_preset": preset,
@@ -512,6 +655,9 @@ def extract_rebuildable_outline(
         },
         "slides": outline_slides,
     }
+    if extraction_warnings:
+        outline["extraction_warnings"] = extraction_warnings
+    return outline
 
 
 def _args() -> argparse.Namespace:
@@ -548,6 +694,8 @@ def main() -> int:
             fallback_title=fallback_title,
             style_preset=str(args.style_preset or "executive-clinical").strip().lower(),
         )
+        for warning in outline.get("extraction_warnings", []):
+            print(f"Warning: slide {warning['slide_index']}: {warning['message']}", file=sys.stderr)
         content = json.dumps(outline, indent=2, ensure_ascii=False) + "\n"
     else:
         slides: list[dict[str, Any]] = []

@@ -147,54 +147,32 @@ def _args() -> argparse.Namespace:
     parser.add_argument(
         "--emit-visual-prompt",
         action="store_true",
-        help=(
-            "After rendering, print the visual-QA subagent prompt with the "
-            "rendered image paths substituted. Copy-paste the output into a "
-            "fresh Explore agent to run the post-automated-QA inspection "
-            "described in references/visual_qa_prompt.md."
-        ),
+        help="Print a visual review prompt with the rendered slide paths.",
     )
     return parser.parse_args()
 
 
 _VISUAL_PROMPT_TEMPLATE = """\
-Visually inspect these slides. Assume there are issues — find them.
+Open each rendered slide. Read the titles in sequence, then inspect the slides
+at presentation size. Can the intended audience see the main finding, follow
+the reading order, and read the comparison, units, source and caveats? Check
+for clipped labels, overlapping objects, weak contrast, misaligned comparable
+elements, and figures that are too small to interpret. Use the supplied source
+when checking claims and values.
 
-Look for:
-- Overlapping elements (text through shapes, lines through words, stacked elements)
-- Text overflow or cut off at edges/box boundaries
-- Decorative lines positioned for single-line text but the title wrapped to two lines
-- Source citations or footers colliding with content above
-- Elements too close (< 0.3" gaps) or cards/sections nearly touching
-- Uneven gaps (large empty area in one place, cramped in another)
-- Insufficient margin from slide edges (< 0.5")
-- Columns or similar elements not aligned consistently
-- Low-contrast text (e.g., light gray text on cream-colored background)
-- Low-contrast icons (e.g., dark icons on dark backgrounds without a contrasting circle)
-- Text boxes too narrow causing excessive wrapping
-- Leftover placeholder content (Lorem, xxxx, "Prepared deck", etc.)
-- AI-slide tells: thin accent rules directly under/over titles, all slides
-  using the identical card-3-up layout, every palette key given equal
-  weight instead of one dominant color
-
-For each slide, list issues or areas of concern, even if minor.
-
-Read and analyze these images:
 {numbered_paths}
 
-Report ALL issues found, including minor ones. Also note any slide that
-feels derivative, templatey, or indistinguishable from other slides in the deck.
+For each material issue, give the slide number, the visible symptom, its
+effect on the reader, and a specific source edit. Report which slides you
+inspected and whether any still need work. A clean review is a valid result.
 """
 
 
 def _emit_visual_prompt(jpg_paths: list[Path]) -> None:
-    numbered = "\n".join(
-        f"{i}. {p} (Expected: [fill in per-slide intent])"
-        for i, p in enumerate(jpg_paths, start=1)
-    )
+    numbered = "\n".join(f"{i}. {path.resolve()}" for i, path in enumerate(jpg_paths, start=1))
     print()
     print("=" * 72)
-    print("VISUAL QA SUBAGENT PROMPT (copy-paste the block below into an Explore agent)")
+    print("VISUAL QA REVIEW PROMPT")
     print("=" * 72)
     print(_VISUAL_PROMPT_TEMPLATE.format(numbered_paths=numbered))
     print("=" * 72)

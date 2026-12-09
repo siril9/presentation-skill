@@ -26,6 +26,8 @@ python3 scripts/present.py patch \
 
 Registered actions enforce text and alt-text preconditions to reject stale plans. The patch writes a new deck and verifies that untouched object identity, geometry, style, and text remained unchanged.
 
+For a paragraph with mixed formatting, a text or table-cell patch can change a span inside one existing run while leaving the other runs in place. The CLI rejects edits across styles and insertions at an ambiguous style boundary before writing a deck. Apply the edit directly in PowerPoint when it changes the style boundaries.
+
 ## Four Tools, Four Levels
 
 1. `present.py inspect` and `present.py patch` (`scripts/reference_deck.py`): guarded, preserve-by-default object patches.
@@ -112,6 +114,10 @@ python3 scripts/present.py validate \
 ```
 
 Use `--format markdown` or `--format json` only when you want a raw slide-text inspection dump rather than a rebuildable `outline.json`.
+
+Extraction recovers supported text, tables, and notes. A titled slide with one standalone clustered bar, clustered column, or standard line chart can also recover editable chart data. Extraction reads the PowerPoint chart cache and retains the series names, numeric values, and text-category order. The rebuild writes the recovered data to a new embedded workbook, keeps horizontal or vertical bar direction, and applies the selected preset to the chart appearance. Consult the source deck for chart titles, axis settings, units, markers, and number formats you need to restore.
+
+Slides with grouped, stacked, combined, or multiple charts, charts alongside other body content, or incomplete chart data need manual recovery. The extractor identifies affected slides on stderr and in the outline's `extraction_warnings` array. Resolve those warnings and compare the recovered content with the source before rebuilding.
 
 After refining `outline.json` (for example, assigning richer variants and verifying facts), build and verify it with `present.py finalize`, or seed a reusable workspace with:
 

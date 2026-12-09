@@ -1,10 +1,10 @@
 {
   "schema": "presentation_skill_discovery_v1",
   "name": "presentation-skill",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "license": "MIT",
   "repository": "https://github.com/siril9/presentation-skill",
-  "summary": "Source-first PowerPoint compiler, design-system router, and content-retention QA loop for coding agents with local tool access.",
+  "summary": "Build, revise, and verify editable PowerPoint (.pptx) decks using reproducible source and a local CLI.",
   "one_line": "Author outline.json, build natively editable PowerPoint slides, verify layout and retained source evidence, and inspect actual renders before delivery.",
   "primary_audience": [
     "coding agents with local filesystem and execution tools (Codex, Claude Code, Antigravity, and CLI agents)",
@@ -17,8 +17,10 @@
     "generate a slide deck",
     "make a presentation",
     "redesign this deck",
+    "edit a PowerPoint deck",
     "patch this existing PowerPoint",
     "run layout QA on this deck",
+    "check these slides for overflow and readability",
     "make a lab report deck",
     "make a clinical summary deck",
     "make an investor deck",
@@ -66,12 +68,12 @@
     "agent_prompt": "agents/openai.yaml",
     "quick_example": "examples/outline.json",
     "present_cli": "scripts/present.py",
-    "roadmap": "ROADMAP.md",
+    "roadmap": "https://github.com/siril9/presentation-skill/blob/main/ROADMAP.md",
     "benchmark_protocol": "references/benchmark_protocol.md",
     "human_discovery": "DISCOVERY.md",
     "readme": "https://github.com/siril9/presentation-skill#readme",
     "plugin_publication": "https://github.com/siril9/presentation-skill/blob/main/docs/PLUGIN_PUBLICATION.md",
-    "optional_local_preview": "extensions/preview/README.md"
+    "optional_local_preview": "https://github.com/siril9/presentation-skill/tree/main/extensions/preview"
   },
   "proof_assets": {
     "showcase": "https://github.com/siril9/presentation-skill/blob/main/examples/v0.14_lab_showcase.jpg",
@@ -110,13 +112,24 @@
   ],
   "proof_asset_scope": "Repository and release evidence rather than bundled runtime assets. Includes three eight-slide synthetic scientific studies (24 slides with reproducible source and review receipts) plus earlier cross-domain studies. All showcase data are invented and nonclinical, not empirical findings or cross-generator benchmarks.",
   "installation": {
+    "published_ref": "v0.14.0",
     "skills_index": "https://www.skills.sh/siril9/presentation-skill/presentation-skill",
-    "skills_cli": "npx skills add https://github.com/siril9/presentation-skill --skill presentation-skill",
+    "skills_cli": "npx skills add https://github.com/siril9/presentation-skill/tree/v0.14.0/plugins/presentation-skill/skills/presentation-skill --skill presentation-skill",
     "skills_cli_documentation": "https://github.com/vercel-labs/skills",
+    "codex_skill_installer_path": "plugins/presentation-skill/skills/presentation-skill",
     "codex_plugin_marketplace": "codex plugin marketplace add siril9/presentation-skill --ref v0.14.0",
-    "codex_plugin_next_step": "Open /plugins and install presentation-skill from the repository-provided Presentation Skill marketplace.",
-    "setup_documentation": "https://github.com/siril9/presentation-skill#quick-start-60-seconds",
-    "support_boundary": "Works with local coding agents that can run Node.js and Python. Installer support does not imply exhaustive testing on every host, and the repository marketplace is self-published rather than officially curated."
+    "codex_plugin_install": "codex plugin add presentation-skill@presentation-skill --json",
+    "codex_plugin_next_step": "Use skills/presentation-skill inside the installedPath reported by Codex. You can also install it from the repository marketplace in /plugins.",
+    "codex_plugin_invocation": "$presentation-skill:presentation-skill",
+    "standalone_invocation": "$presentation-skill",
+    "skill_root": "The directory containing SKILL.md, package-lock.json, and scripts/present.py. Run setup once per installed copy. Invoke scripts/present.py by absolute path from other working directories.",
+    "runtime_setup": [
+      "npm ci",
+      "npm run setup:python",
+      "npm run doctor"
+    ],
+    "setup_documentation": "DISCOVERY.md#runtime-setup",
+    "support_boundary": "Requires a local agent or terminal with Node.js 20.9+ and Python 3.12+. Rendered review uses LibreOffice and Poppler. The repository marketplace is self-published."
   },
   "workflow_boundaries": [
     "Model-neutral workflow: one capable coding agent can run the entire pipeline without required multi-agent or provider-specific orchestration.",

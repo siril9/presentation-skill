@@ -47,6 +47,29 @@ class RuntimeDoctorTests(unittest.TestCase):
         self.assertFalse(node["passed"])
         self.assertTrue(any("npm install" in item for item in node["failures"]))
 
+    def test_older_node_fails_even_with_installed_packages(self) -> None:
+        fake_ver = unittest.mock.Mock(returncode=0, stdout="v20.8.1\n", stderr="")
+        probed = {name: {"ok": True} for name in runtime_doctor.REQUIRED_NODE_PACKAGES}
+        with (
+            patch("runtime_doctor.shutil.which", return_value="/usr/local/bin/node"),
+            patch("runtime_doctor.subprocess.run", return_value=fake_ver),
+            patch("runtime_doctor._probe_node_packages", return_value=probed),
+        ):
+            node = runtime_doctor.inspect_node_runtime()
+        self.assertFalse(node["passed"])
+        self.assertIn("Node.js 20.9 or newer is required", node["failures"][0])
+
+    def test_older_python_stops_bootstrap_before_creating_venv(self) -> None:
+        output = io.StringIO()
+        with (
+            patch("runtime_doctor.sys.version_info", (3, 11, 9)),
+            patch("runtime_doctor.subprocess.run") as run,
+            redirect_stdout(output),
+        ):
+            self.assertEqual(runtime_doctor.bootstrap_runtime(), 1)
+        run.assert_not_called()
+        self.assertIn("Python 3.12 or newer", output.getvalue())
+
     def test_missing_node_modules_fails_with_package_list(self) -> None:
         probed = {
             "pptxgenjs": {"ok": True, "version": "4.0.1"},
