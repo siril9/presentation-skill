@@ -9,6 +9,10 @@ A source-first PowerPoint compiler and verification loop for coding agents. Auth
 
 [Install](#install) · [Try the CLI](#build-and-verify-your-first-deck) · [Example slides](#example-slides) · [Agent instructions](SKILL.md)
 
+![Scientific and report studies built with presentation-skill](examples/v0.14_lab_showcase.jpg)
+
+*Six slides from three eight-slide synthetic scientific studies (calibration, signal contrast, and sampling): native editable charts, tables, ordered methods, dominant plots, and measured interpretation sidebars.*
+
 ## Quick Start
 
 ### Install
@@ -68,11 +72,7 @@ In Codex, type `$` and select `presentation-skill:presentation-skill` for the pl
 
 ## Example slides
 
-For a short decision briefing, open the [four-slide library pickup example](examples/library_pickup/README.md). It includes the editable deck source, the original brief, and a comparison of two ways to present the same evidence.
-
-![Scientific and report studies built with presentation-skill](examples/v0.14_lab_showcase.jpg)
-
-*Six slides from three eight-slide synthetic scientific studies (calibration, signal contrast, and sampling): native editable charts, tables, ordered methods, dominant plots, and measured interpretation sidebars.*
+For a short decision briefing, open the [four-slide library pickup example](examples/library_pickup/README.md). It includes the editable source and a side-by-side discussion of how chart choice, emphasis, and spacing changed across revisions.
 
 ![Cross-domain slide showcase across lab, editorial, KPI, and operations decks](examples/v0.13_showcase.jpg)
 

@@ -117,6 +117,66 @@ CONTENT_SHAPE_HINTS = (
     (re.compile(r"\b(lab results?|run results?|assay results?)\b", re.IGNORECASE), "lab-run-results"),
 )
 
+EXHIBIT_GUIDANCE = (
+    "Inspect prose and data. Chart a pattern readers need to see quickly, or use a compact table for exact lookup.",
+    "Use a sourced example with its meaning, a contrast on shared criteria, a documented sequence, or a concise synthesis.",
+    "Vary composition with the reading task. Group disconnected objects or enlarge the main exhibit before adding content to an empty rail.",
+)
+POSSIBLE_COMPARISON = "The request includes a possible numeric comparison. Confirm comparability, then choose the exhibit that suits the audience."
+
+_VALUE = r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?\b"
+_UNIT = r"%|°[CF]|[a-z][a-z-]+\b"
+_FORMAT_UNITS = {
+    "aspect", "bullets", "cards", "characters", "chart", "charts", "columns", "deck", "decks",
+    "examples", "figure", "figures", "font", "images", "layouts", "lines", "options", "pages",
+    "panels", "pixels", "points", "pt", "px", "rows", "sections", "slide", "slides", "table",
+    "tables", "variants", "words",
+}
+_VALUE_QUALIFIERS = set("at across after and before by during for from in on over per to while with within".split())
+_COMPARABLE_UNITS = re.compile(
+    rf"(?<![\w./:]){_VALUE}\s*(?P<unit>{_UNIT})"
+    rf"(?:\s+(?:vs\.?|versus|to|compared (?:with|to))\s+|\s*[;,]\s*)"
+    rf"(?:[a-z][\w -]{{0,24}}?\s*[:=]?\s+)?{_VALUE}\s*(?P=unit)(?![\w-])",
+    re.IGNORECASE,
+)
+_REPORTED_VALUES = re.compile(
+    r"\b(?P<verb>logged|reported|recorded|measured|counted|observed|registered|averaged|completed|received|served|was|were)\s+"
+    rf"(?P<currency>[$€£]?)[ \t]*{_VALUE}(?![\w:/-]|\.\d)[ \t]*(?P<unit>{_UNIT})?"
+    r"[^;.!?\n]{0,100}?(?:\band\b|[,;])\s+[a-z][\w -]{0,35}?\s+"
+    rf"(?P=verb)\s+(?P=currency)\s*{_VALUE}(?![\w:/-]|\.\d)[ \t]*(?P<second_unit>{_UNIT})?",
+    re.IGNORECASE,
+)
+_LABELLED_VALUES = re.compile(
+    rf"(?:^|[|;\n]|(?<=[.!?])[ \t]+)[ \t]*(?P<label>[a-z][\w -]{{0,35}}?)\s*[:=][ \t]*(?P<currency>[$€£]?)\s*{_VALUE}"
+    rf"[ \t]*(?P<unit>{_UNIT})?[ \t]*(?=[;|\n]|$)",
+    re.IGNORECASE,
+)
+
+
+def source_content_shapes(source_text: str) -> list[str]:
+    """Suggest exhibits for recognizable numeric comparisons without extracting or computing data."""
+    if any(match.group("unit").lower() not in _FORMAT_UNITS for match in _COMPARABLE_UNITS.finditer(source_text)):
+        return ["chart", "table"]
+    for match in _REPORTED_VALUES.finditer(source_text):
+        first, second = ((match.group(key) or "").lower() for key in ("unit", "second_unit"))
+        if {first, second} & _FORMAT_UNITS:
+            continue
+        known_units = {first, second} - _VALUE_QUALIFIERS - {""}
+        is_copula = match.group("verb").lower() in {"was", "were"}
+        if len(known_units) < 2 and (known_units or not is_copula):
+            return ["chart", "table"]
+    labels_by_unit: dict[tuple[str, str], set[str]] = {}
+    for match in _LABELLED_VALUES.finditer(source_text):
+        label, unit = ((match.group(key) or "").lower().strip() for key in ("label", "unit"))
+        label_words = set(re.findall(r"[a-z]+", label))
+        if label_words & _FORMAT_UNITS or unit in _FORMAT_UNITS:
+            continue
+        labels = labels_by_unit.setdefault((match.group("currency"), unit), set())
+        labels.add(label)
+        if len(labels) > 1:
+            return ["chart", "table"]
+    return []
+
 
 def normalize_profile(value: str) -> str:
     key = str(value or "auto").strip().lower()
@@ -294,6 +354,7 @@ def _compact_routes(packet: dict[str, Any], *, user_prompt: str = "", candidate_
     execution_plan = _as_dict(atom.get("style_execution_plan"))
     treatment_plan = _as_dict(execution_plan.get("treatment_plan"))
     requested_variants = _requested_variants(user_prompt)
+    source_shapes = _as_list(grammar_route.get("source_content_shapes"))
     candidates = [primary_grammar, *[
         item for item in _as_list(grammar_route.get("alternatives")) if isinstance(item, dict)
     ]][:candidate_limit]
@@ -304,7 +365,7 @@ def _compact_routes(packet: dict[str, Any], *, user_prompt: str = "", candidate_
     ))
     visual_hints = select_visual_reference_hints(
         candidates, user_prompt=reference_prompt,
-        content_shapes=[*requested_variants, *_as_list(grammar_route.get("requested_variants"))],
+        content_shapes=[*source_shapes, *requested_variants, *_as_list(grammar_route.get("requested_variants"))],
     )
     preferred_variants = []
     for variant in [*_as_list(atom.get("preferred_variants")), *requested_variants]:
@@ -387,6 +448,8 @@ def build_agent_brief(
     profile, basis = resolve_profile(requested_profile, user_prompt)
     kickoff = _as_dict(packet.get("agent_kickoff_brief"))
     quality = _as_dict(kickoff.get("slide_quality_contract"))
+    intake = build_deck_intake(user_prompt, answers=intake_answers)
+    source_shapes = source_content_shapes("\n".join((user_prompt or "", intake["answered"].get("evidence", ""))))
     brief = {
         "brief_version": BRIEF_VERSION,
         "workspace": str(workspace.expanduser().resolve()),
@@ -403,12 +466,13 @@ def build_agent_brief(
             "local_actions": "Read and edit in-scope source files, run non-destructive builds and QA, and iterate without asking again.",
             "confirmation_required": "External writes, destructive actions, purchases, or material scope expansion.",
         },
-        "intake": build_deck_intake(user_prompt, answers=intake_answers),
+        "intake": intake,
         "routing": _compact_routes(
             packet, user_prompt=user_prompt,
             candidate_limit={"fast": 1, "balanced": 2, "quality-first": 3}[profile],
         ),
         "authoring_contract": {
+            "source_content_shapes": source_shapes,
             "source_of_truth": [
                 "outline.json",
                 "design_brief.json",
@@ -420,8 +484,8 @@ def build_agent_brief(
             ],
             "decide": [
                 "State what the audience needs to understand or decide. Lead with the strongest evidence and close with its supported implication.",
-                "Choose one focal object per slide: a chart for patterns, a table for lookup, a figure for visual evidence, native flow for a method, or plain text for synthesis.",
-                "Keep type, margins and source footers consistent. Change layout when the story or evidence changes.",
+                *EXHIBIT_GUIDANCE,
+                "Use figures for visual evidence and combine related material when a separate slide adds no distinct point.",
                 "Check critical values, units, denominators and limits against source. Keep generated artifacts editable and reproducible where supported.",
             ],
             "evidence_guardrails": [
@@ -499,6 +563,8 @@ def render_agent_brief_markdown(brief: dict[str, Any]) -> str:
     authoring = _as_dict(brief.get("authoring_contract"))
     if authoring.get("decide"):
         lines.extend(["", "## Authoring Decisions", ""])
+        if authoring.get("source_content_shapes"):
+            lines.append(f"- {POSSIBLE_COMPARISON}")
         lines.extend(f"- {item}" for item in _as_list(authoring.get("decide")))
     lines.extend(["", "## Design Route", ""])
     atom = _as_dict(routing.get("atom_seed"))

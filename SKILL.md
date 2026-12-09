@@ -31,7 +31,10 @@ Check a new installation with `python3 scripts/present.py doctor --require-rende
 
    Read the titles in sequence. For a decision, can someone identify the proposed action, its basis, and the uncertainty? For an explanation, does each title advance understanding? “Most repairs occurred after the first inspection” tells the reader what to look for. “Maintenance results” leaves the reader to find it. Use the former kind of title when the evidence supports it.
 
-   Pick the object the reader needs to inspect. Use an editable chart for a pattern, a table for exact comparisons, a figure for visual evidence, native `flow_steps` for ordered stages, or text for an idea that stands on its own. For a live talk, make the comparison legible across a room. For a read-ahead, keep exact values and qualifications available for lookup. Keep comparable slides aligned and change composition when the question changes. Give the exhibit enough space for its labels at presentation size. Preserve units, denominators, source, and any qualification that changes the interpretation. Separate observations from proposed actions. Use supplied or attributable assets with appropriate permissions.
+   Design the slide that carries the argument first. If the question is “which is larger, and by how much?”, show the values on a common scale with direct labels. Put the common denominator beside the chart. If readers need to look up several fields for a specific case, give them a table. For a qualitative story, give the decisive observation, quotation, figure, or example the most space. Use ordered steps for an actual procedure.
+
+   Use space to show relationships. Keep a headline close to the chart or statement it introduces. Put the qualification beside the value it qualifies. Give the main exhibit room to read across a meeting table. If content occupies one corner or a sidebar is empty, reallocate that space or choose a simpler layout. A slide with one strong point can keep a generous outer margin. Add detail only when it helps the audience answer the question. Keep type and alignment consistent as the emphasis moves from evidence to interpretation to action. When a layout feels generic, inspect a relevant [rendered example](references/visual_reference_catalog.md) and borrow the way it groups or emphasizes information. Preserve source values, units, attribution, and usage permissions.
+
 
 3. Validate, build, and render. Rebuild from the outline and any data or figure scripts when edits are needed.
 
@@ -45,7 +48,7 @@ Use `auto` with any model. For a quick draft or an author who needs concrete pay
 
 ## Review at presentation size
 
-Read `finalize_receipt.json` and use `repair_packet.json` for slide IDs, source fields, and measured failures. Open the contact sheet to check the sequence and alignment, then inspect each slide at readable size. Check that the title describes the exhibit, important labels and caveats are visible, and claims match their original sources. An attractive chart can still use the wrong denominator.
+Read `finalize_receipt.json` and use `repair_packet.json` for slide IDs, source fields, and measured failures. Open the contact sheet at thumbnail size. Which object attracts the eye on the evidence slide? Can a reader see the main comparison before reading the labels? If a header, repeated panel borders, or a large empty area draws attention away from the finding, revise the exhibit or hierarchy. Then inspect each slide at readable size for alignment, legibility, qualifications, and fidelity to the original sources. An attractive chart can still use the wrong denominator.
 
 Keep titles at 28 pt or larger, body at 16 pt, supporting text at 13 pt, and captions and metadata at 9 pt under the ordinary readability contract. Reallocate space, split crowded material, or simplify a label while preserving its meaning. Rebuild and inspect changed slides and the final sequence. For audited delivery, record an actual inspection with `scripts/visual_review_receipt.py`. If rendering is unavailable, deliver the source and available static results and identify the outstanding visual check.
 

@@ -153,8 +153,9 @@ def _args() -> argparse.Namespace:
 
 
 _VISUAL_PROMPT_TEMPLATE = """\
-Open each rendered slide. Read the titles in sequence, then inspect the slides
-at presentation size. Can the intended audience see the main finding, follow
+Read the deck at thumbnail size first. Identify the focal exhibit and what
+comparison or idea it communicates. When revising a deck, compare it with the
+original at the same size. Then open each slide at presentation size. Can the intended audience see the main finding, follow
 the reading order, and read the comparison, units, source and caveats? Check
 for clipped labels, overlapping objects, weak contrast, misaligned comparable
 elements, and figures that are too small to interpret. Use the supplied source

@@ -73,7 +73,8 @@ function capture(data, preset) {
     addShape: (shape, options) => operations.push({ shape, options }),
     addNotes() {}, addImage() {},
   };
-  renderers[data.variant === 'matrix' ? 'renderMatrix' : 'renderStats']({}, slide, data, preset);
+  const renderer = { matrix: 'renderMatrix', standard: 'renderStandard' }[data.variant] || 'renderStats';
+  renderers[renderer]({}, slide, data, preset);
   return operations;
 }
 
@@ -345,6 +346,53 @@ test('measured evidence fallback retains separate metrics and captions', () => {
   }
 });
 
+test('short standard decisions use their authored labels and keep the complete source in reading order', () => {
+  const bullets = [
+    'Scope: approve two-site pilot.',
+    'Owner: operations lead.',
+    'Next:  confirm readiness.',
+    'Gate: review before scaling.',
+  ];
+  for (const presetId of ['lab-report', 'warm-terracotta']) {
+    const preset = builder.applyDeckStyle(getPreset(presetId), { deck_style: {
+      readability_contract: { min_title_pt: 28, min_body_pt: 16, min_footer_pt: 9 },
+    } }, presetId);
+    const data = {
+      type: 'content', role: 'decision', variant: 'standard', title: 'Pilot approval',
+      bullets: bullets.map((text) => ({ text, level: 0 })), sources: ['Source S1'],
+    };
+    const ops = capture(data, preset);
+    const rows = ops.filter((op) => op.text && op.options.objectName?.startsWith('decision:'));
+    assert.equal(data.__roleContractExecution.adaptation, 'labeled-decision-rows');
+    assert.deepEqual(data.__roleContractExecution.consumed_slots, [
+      'decision_0', 'decision_1', 'decision_2', 'decision_3',
+    ]);
+    assert.equal(rows.length, bullets.length * 2);
+    bullets.forEach((bullet, index) => {
+      const [label, value] = rows.slice(index * 2, index * 2 + 2);
+      assert.equal(plain(label.text) + plain(value.text), bullet);
+      assert.equal(label.options.bold, true);
+      assert.ok(label.options.fontSize >= 16);
+      assert.ok(value.options.fontSize >= 24);
+      assert.equal(value.options.y, label.options.y);
+      assert.equal(value.options.x, rows[1].options.x);
+      assert.ok(label.options.margin[0] > 0 && value.options.margin[0] > 0);
+    });
+    assert.ok(!ops.some((op) => op.shape === 'rect' && op.options.objectName?.includes('decision')));
+
+    const authored = {
+      ...data,
+      content_recipe: { required_slots: ['approval', 'person', 'action', 'criteria'] },
+      summary_callout: 'Decide after the site review.',
+    };
+    const authoredOps = capture(authored, preset);
+    assert.match(authored.__roleContractExecution.adaptation, /^readable-decision:/);
+    const authoredText = authoredOps.filter((op) => op.text).map((op) => normalized(op.text)).join(' ');
+    assert.ok(authoredText.includes('Approval'));
+    assert.ok(authoredText.includes(authored.summary_callout));
+  }
+});
+
 test('operations repair gates fit the exact lavender runtime without losing safety fields', () => {
   const outline = JSON.parse(fs.readFileSync(path.resolve(__dirname,
     '../decks/v013-first-pass-20260929/operations/outline.json')));
@@ -564,6 +612,75 @@ function captureFigureRole(renderer, data, preset) {
   (renderer === 'renderSlide' ? builder.renderSlide : renderers[renderer])({}, slide, data, preset);
   return ops;
 }
+
+test('sparse boardroom covers give the headline and subtitle a shared measured text area', () => {
+  const name = 'data-heavy-boardroom';
+  const preset = builder.applyDeckStyle(getPreset(name), { deck_style: {
+    readability_contract: { min_title_pt: 28, min_body_pt: 16 },
+  } }, name);
+  for (const subtitleText of [
+    'Recommendation for the library director\nA short extension would let Central test whether Friday evenings add access.',
+    'A short extension to inform a longer-term decision',
+  ]) {
+    const cover = { type: 'title', variant: 'title', title: 'Extend the pilot at Central only', subtitle: subtitleText };
+    const operations = captureFigureRole('renderTitle', cover, preset);
+    const headline = operations.find((op) => op.text === cover.title).options;
+    const subtitle = operations.find((op) => op.text === cover.subtitle).options;
+    const prior = captureFigureRole('renderTitle', { ...cover, role_layout_variant: 'primary' }, preset);
+    const priorHeadline = prior.find((op) => op.text === cover.title).options;
+
+    assert.ok(headline.fontSize > priorHeadline.fontSize);
+    assert.equal(headline.fit, undefined);
+    assert.equal(subtitle.fit, undefined);
+    assert.equal(headline.x, subtitle.x);
+    assert.equal(headline.w, subtitle.w);
+    assert.ok(headline.w > priorHeadline.w);
+    assert.ok(headline.x >= 0.75 && headline.x + headline.w <= 9.25);
+    const gap = subtitle.y - (headline.y + headline.h);
+    assert.ok(gap > 0 && gap <= 0.16);
+    for (const [text, box] of [[cover.title, headline], [cover.subtitle, subtitle]]) {
+      assert.ok(lineWidths(text, box.fontSize, box.fontFace, box.bold).every((width) => width <= box.w - 0.04));
+    }
+
+    for (const override of [
+      { subtitle: 'First line.\nSecond line.\nThird line.' },
+      { title: 'First line\nSecond line' },
+      { title_layout: 'split-hero' },
+      { anchor: 'A supporting measure' },
+      { __heroPath: LAB_FIGURE },
+    ]) {
+      const changed = { ...cover, ...override };
+      const result = captureFigureRole('renderTitle', changed, preset);
+      const retained = result.find((op) => op.text === changed.title).options;
+      assert.equal(retained.fit, 'shrink');
+      assert.equal(retained.w, priorHeadline.w);
+    }
+  }
+});
+
+test('sparse editorial covers group the subtitle below the measured serif headline', () => {
+  const name = 'editorial-minimal';
+  const preset = builder.applyDeckStyle(getPreset(name), {}, name);
+  const cover = { type: 'title', variant: 'title', title: 'Which box should we trial next?',
+    kicker: 'Packaging design review', subtitle: 'Standard box\nReinforced box' };
+  const operations = captureFigureRole('renderTitle', cover, preset);
+  const title = operations.find((op) => op.options.objectName === 'slide-title:title');
+  const subtitle = operations.find((op) => op.text === cover.subtitle).options;
+  const kicker = operations.find((op) => op.options.objectName === 'metadata:title-kicker').options;
+  assert.equal(normalized(title.text), cover.title);
+  assert.equal(title.text.split('\n').length, 2);
+  assert.equal(title.options.fontFace, 'Georgia');
+  assert.equal(title.options.x, subtitle.x);
+  assert.ok(kicker.y < 1.3);
+  assert.ok(subtitle.y > title.options.y + title.options.h);
+  assert.ok(subtitle.y + subtitle.h < 4.5);
+  assert.ok(lineWidths(title.text, title.options.fontSize, title.options.fontFace, true)
+    .every((width) => width <= title.options.w - 0.04));
+
+  const authored = captureFigureRole('renderTitle', { ...cover, title: 'Which box should\nwe trial next?' }, preset);
+  const authoredSubtitle = authored.find((op) => op.text === cover.subtitle).options;
+  assert.ok(authoredSubtitle.x > title.options.x, 'keep intentionally placed support on the editorial rail');
+});
 
 function checkMeasuredFigureRole(ops) {
   const named = ops.filter((op) => /^(metadata:|support:)?(scientific:|sidebar:|flow:|caption:flow)/.test(op.options.objectName || ''));

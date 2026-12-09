@@ -14,6 +14,7 @@ from typing import Any
 
 from deck_intake import build_deck_intake, intake_authoring_prompt, normalize_intake_answers
 from model_adaptive_workflow import (
+    EXHIBIT_GUIDANCE,
     PROFILE_ALIASES,
     PROFILE_HELP,
     VISUAL_REFERENCE_POLICY,
@@ -21,6 +22,7 @@ from model_adaptive_workflow import (
     minimal_payload_examples,
     resolve_profile,
     select_visual_reference_hints,
+    source_content_shapes,
 )
 from style_treatment_profiles import preset_treatment_profile
 from taste_grammar_catalog import (
@@ -84,6 +86,7 @@ def _tokens(value: str) -> set[str]:
 
 def _requested_variants(text: str) -> list[str]:
     lower = str(text or "").lower()
+    lower = re.sub(r"(?:\A|(?<=[.!?]))\s*no\s+[^.!?\n]*\b(?:available|collected|provided)\b[^.!?\n]*", " ", lower)
     return [
         variant
         for variant, hints in REQUESTED_VARIANT_HINTS.items()
@@ -293,6 +296,7 @@ def route_composition_grammars(
     style_preset = explicit_style or (answered_style if answered_style in PRESET_TO_GRAMMAR else "")
     authoring_prompt = intake_authoring_prompt(user_prompt, answers, explicit_style=explicit_style)
     text = " ".join(part for part in [topic, authoring_prompt] if str(part or "").strip())
+    source_shapes = source_content_shapes("\n".join((user_prompt or "", answers.get("evidence", ""))))
     scored: list[dict[str, Any]] = []
     for grammar_id in COMPOSITION_GRAMMARS:
         mapped_presets = COMPOSITION_GRAMMARS[grammar_id]["style_presets"]
@@ -328,6 +332,7 @@ def route_composition_grammars(
         "explicit_style_preset": explicit_style,
         "style_preset_hint": style_preset,
         "requested_variants": _requested_variants(text),
+        "source_content_shapes": source_shapes,
         "primary": primary,
         "alternatives": alternatives,
         "selection_rule": (
@@ -362,6 +367,7 @@ def compact_grammar_route(route: dict[str, Any]) -> dict[str, Any]:
         "explicit_style_preset": route.get("explicit_style_preset", route.get("style_preset_hint")),
         "style_preset_hint": route.get("style_preset_hint"),
         "requested_variants": route.get("requested_variants"),
+        "source_content_shapes": _as_list(route.get("source_content_shapes")),
         "primary": _compact_record(_as_dict(route.get("primary"))),
         "alternatives": [
             _compact_record(record)
@@ -392,26 +398,41 @@ _STARTER_EVIDENCE = {
     "kpi-hero": ("decision", "One consequential reported value"),
 }
 
+_QUALITATIVE_STARTER = (
+    ("evidence", "split", "Example and interpretation"),
+    ("comparison", "comparison-2col", "Contrast on shared criteria"),
+    ("evidence", "standard", "Material limit or synthesis"),
+    ("evidence", "flow", "Documented steps"),
+)
 
-def _starter_sequence(slide_count: int, requested_variants: list[str]) -> list[dict[str, Any]]:
-    """Suggest supported starting layouts without assuming the brief supplied data."""
+
+def _starter_sequence(
+    slide_count: int,
+    requested_variants: list[str],
+    source_shapes: list[str],
+) -> list[dict[str, Any]]:
+    """Suggest conditional compositions for the requested number of slide positions."""
     middle_count = slide_count - 2
+    variants = _ordered_unique(requested_variants)
+    if source_shapes and not set(variants).intersection(source_shapes):
+        variants.insert(0, source_shapes[0])
     evidence = []
-    for variant in requested_variants:
-        shape = _STARTER_EVIDENCE.get(variant)
-        if shape:
-            role, intent = shape
+    for variant in variants:
+        if variant in _STARTER_EVIDENCE:
+            role, intent = _STARTER_EVIDENCE[variant]
             evidence.append((role, variant, intent))
     evidence = evidence[:middle_count]
-    if not evidence:
-        evidence.append(("evidence", "standard", "Leading finding or example"))
-    secondary = ("evidence", "standard", "Support or limit")
     entries = [
         ("title", "title", "Governing question or answer"),
         *evidence,
-        *([secondary] * (middle_count - len(evidence))),
-        ("decision", "standard", "Supported implication or action"),
     ]
+    remaining = middle_count - len(evidence)
+    for index in range(remaining):
+        idea = _QUALITATIVE_STARTER[index % len(_QUALITATIVE_STARTER)]
+        if index == remaining - 1 and idea[1] == "standard":
+            idea = _QUALITATIVE_STARTER[0]
+        entries.append(idea)
+    entries.append(("decision", "standard", "Supported implication or action"))
     return [
         {"slide": index, "role": role, "variant": variant, "intent": intent}
         for index, (role, variant, intent) in enumerate(entries, start=1)
@@ -440,6 +461,7 @@ def quick_deck_agent_brief(
     primary = _as_dict(route.get("primary"))
     prompt = str(route.get("authoring_prompt") or route.get("user_prompt") or "").strip() or str(route.get("topic") or "")
     profile, basis = resolve_profile(agent_profile, prompt)
+    source_shapes = _as_list(route.get("source_content_shapes"))
     if route.get("style_preset_hint"):
         answers["style"] = str(route["style_preset_hint"])
     intake = build_deck_intake(
@@ -489,13 +511,14 @@ def quick_deck_agent_brief(
         )
         if profile == "fast":
             route_candidates[-1]["starter_sequence"] = _starter_sequence(
-                slide_count, _as_list(route.get("requested_variants")),
+                slide_count, _as_list(route.get("requested_variants")), source_shapes,
             )
         if len(route_candidates) == candidate_limit:
             break
     visual_hints = select_visual_reference_hints(
         route_candidates, user_prompt=" ".join([str(route.get("topic") or ""), prompt]),
-        content_shapes=_as_list(route.get("requested_variants")),
+        content_shapes=[*_as_list(route.get("requested_variants")), *source_shapes],
+        limit=2 if profile == "fast" else 3,
     )
     for candidate in route_candidates:
         candidate["visual_references"] = visual_hints.get(str(candidate.get("grammar_id") or ""), [])
@@ -515,8 +538,9 @@ def quick_deck_agent_brief(
             "style_preset": primary.get("style_preset"),
             "grammar_id": primary.get("grammar_id"),
         },
-        "story_guidance": "Lead with the audience's question or answer, then the evidence, its limits, and implication. Use starter layouts only where the material supports them.",
+        "story_guidance": "Lead with the question or answer, then evidence, limits and implication. Adapt starter ideas to the source and requested slide count.",
         "requested_variants": route.get("requested_variants"),
+        "source_content_shapes": source_shapes,
         "renderer": {
             "role_variants": V2_ROLE_VARIANT_CANDIDATES,
             "fallback_role_variants": FALLBACK_ROLE_VARIANT_CANDIDATES,
@@ -567,13 +591,13 @@ def quick_deck_agent_brief(
             },
         },
         "authoring_rules": [
-            "Choose a preset and grammar for the audience and evidence. Honor style locks.",
-            "Use charts for patterns, tables for exact values, figures for visual evidence, native flow for methods, and plain text for synthesis.",
-            "Keep type, margins and footers consistent. Change layout at story turns.",
-            "Size evidence first. Preserve units, denominators, captions and limits. Plot labels >=13pt at inserted size.",
-            "Shorten or split before shrinking below readability floors.",
-            "Verify claims against sources. Use footer IDs and add references when needed or requested.",
-            "Label assumptions. Run present.py validate, then finalize and inspect the renders.",
+            "Fit the route to the audience and evidence. Honor style locks.",
+            *EXHIBIT_GUIDANCE,
+            "Use figures for visual evidence. Populate exhibits only from verified data or assets.",
+            "Size evidence first. Keep units, denominators, captions and limits. Plot labels >=13pt.",
+            "Split or edit before shrinking below type floors.",
+            "Verify claims. Use source IDs and references as needed.",
+            "Label assumptions. Validate, finalize and inspect renders.",
         ],
         "commands": {
             "finalize": (

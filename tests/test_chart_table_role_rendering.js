@@ -75,6 +75,17 @@ test('v2 scientific rails retain every declared caption and the complete interpr
   }
 });
 
+test('a civic bar chart honors the authored spacing between categories', () => {
+  const preset = presetFor('warm-terracotta', 'policy-public-docket');
+  for (const mode of [preset, { ...preset, renderer_role_contract_version: 'renderer_role_systems_v1' }]) {
+    const data = chartData();
+    data.chart.options = { barDir: 'bar', barGapWidthPct: 65 };
+    const plot = capture(renderers.renderChart, data, mode).find((op) => op.kind === 'chart');
+    assert.equal(plot.options.barGapWidthPct, 65);
+    assert.equal(plot.options.barDir, 'bar');
+  }
+});
+
 function chartData() {
   return {
     type: 'content', role: 'chart', variant: 'chart', title: 'Availability improved through the pilot',

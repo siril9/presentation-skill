@@ -2484,6 +2484,48 @@ function renderPolicyContractStage(slide, slideData, preset, contract, kind) {
   return true;
 }
 
+function sparseCoverLayout(title, subtitle, headline, preset, slideData, editorial) {
+  const subtitleLines = subtitle.split('\n');
+  if (!subtitle || title.includes('\n') || subtitleLines.length > 2) return null;
+
+  const width = SLIDE_W - 2 * headline.x;
+  const titleWidth = editorial ? Math.min(width, headline.w + 1) : width;
+  const titleFont = editorial ? roleTitleFont(preset, 46) : Math.min(
+    roleTitleFont(preset, 48), Math.floor((titleWidth - 0.08) / textWidth(title, 1, preset.font_heading, true)),
+  );
+  const subtitleFont = roleBodyFont(preset, subtitleLines.length === 1 ? 18 : 16);
+  if (titleFont < roleTitleFont(preset, 39)
+      || subtitleLines.some((line) => textWidth(line, subtitleFont, preset.font_body) > width - 0.08)) return null;
+
+  let titleText = title;
+  if (editorial) {
+    try {
+      titleText = wrapText(title, titleWidth, titleFont, preset.font_heading, true, true).text;
+    } catch {
+      return null;
+    }
+  }
+  const titleLines = titleText.split('\n').length;
+  const maxTitleLines = Number(preset.readability_contract?.max_title_lines) || 2;
+  if (titleLines > Math.min(maxTitleLines, 2)) return null;
+  const titleHeight = titleLines * titleFont / 72 * 1.28 + 0.10;
+  // A shared two-line support box keeps the title on a stable grid when the
+  // subtitle wraps or is edited in PowerPoint.
+  const subtitleHeight = 2 * subtitleFont / 72 * 1.28 + 0.10;
+  const titleGap = 0.13;
+  const kickerOffset = 0.38;
+  const groupHeight = kickerOffset + titleHeight + titleGap + subtitleHeight;
+  const bodyBottom = footerExclusionTop(preset, slideData);
+  const groupTop = bodyBottom * 0.46 - groupHeight / 2;
+  if (groupTop < 0.58 || groupTop + groupHeight > bodyBottom - 0.34) return null;
+  const titleY = groupTop + kickerOffset;
+  return {
+    headline: { x: headline.x, y: titleY, w: titleWidth, h: titleHeight },
+    support: { x: headline.x, y: titleY + titleHeight + titleGap, w: width, h: subtitleHeight },
+    titleText, titleFont, subtitleFont, kickerY: groupTop,
+  };
+}
+
 function renderContractStage(slide, slideData, preset, contract, kind) {
   if (renderPolicyContractStage(slide, slideData, preset, contract, kind)) return true;
   const dark = contractStageUsesDarkBackground(contract);
@@ -2498,9 +2540,9 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
     ? firstReadableColor(background, [preset.line, '475569', 'CBD5E1'], 2.0)
     : cleanHex(preset.line, 'CBD5E1');
   const canvas = { x: 0, y: 0, w: SLIDE_W, h: SLIDE_H };
-  const headline = roleSlot(contract, 'headline', canvas);
-  if (!headline) return false;
-  const support = roleSlot(contract, 'support', canvas);
+  const headlineSlot = roleSlot(contract, 'headline', canvas);
+  if (!headlineSlot) return false;
+  const supportSlot = roleSlot(contract, 'support', canvas);
   const heroPath = slideData.__heroPath;
   const reserved = new Set(['headline', 'support']);
   const anchorNames = Object.keys(contract.slots || {}).filter((name) => {
@@ -2517,6 +2559,17 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
   const title = safeText(slideData.title, kind === 'title' ? 'Untitled Deck' : 'Section');
   const subtitle = safeText(slideData.subtitle);
   const dense = contract.variant === 'dense';
+  const boardroomCover = preset.style_preset === 'data-heavy-boardroom'
+    && contract.system_id === 'title-answer-ledger' && preset.title_layout === 'split-hero';
+  const editorialCover = preset.style_preset === 'editorial-minimal'
+    && contract.system_id === 'title-editorial-masthead' && preset.title_layout === 'broadsheet';
+  // Without an exhibit or anchor, the title and subtitle can form one group.
+  const sparseCover = kind === 'title' && (boardroomCover || editorialCover) && contract.variant === 'primary'
+    && !slideData.title_layout && !slideData.role_layout_variant && !slideData.chips?.length
+    && !anchorNames.length && !heroPath && !slideData.background_image
+    ? sparseCoverLayout(title, subtitle, headlineSlot, preset, slideData, editorialCover) : null;
+  const headline = sparseCover?.headline || headlineSlot;
+  const support = sparseCover?.support || supportSlot;
 
   paintBackground(slide, background);
   addBackgroundImage(slide, slideData.background_image, preset);
@@ -2526,7 +2579,7 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
     slideData.kicker,
     kind === 'title' ? 'PRESENTATION' : 'SECTION',
   );
-  const kickerY = Math.max(0.18, headline.y - 0.36);
+  const kickerY = sparseCover?.kickerY ?? Math.max(0.18, headline.y - 0.36);
   slide.addText(kicker.toUpperCase(), textOpts({
     x: headline.x,
     y: kickerY,
@@ -2558,7 +2611,7 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
     minTitleFont,
     baseTitleFont - widthPenalty - heightPenalty - (dense ? 4 : 0),
   );
-  const titleFont = fitFontToBox(
+  const titleFont = sparseCover?.titleFont ?? fitFontToBox(
     title,
     preferredTitleFont,
     minTitleFont,
@@ -2566,7 +2619,7 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
     headline.h,
     1.18,
   );
-  slide.addText(title, textOpts({
+  slide.addText(sparseCover?.titleText || title, textOpts({
     x: headline.x,
     y: headline.y,
     w: headline.w,
@@ -2575,8 +2628,8 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
     fontSize: titleFont,
     bold: true,
     color: text,
-    fit: 'shrink',
-    valign: 'middle',
+    fit: sparseCover ? undefined : 'shrink',
+    valign: sparseCover ? 'top' : 'middle',
     objectName: `slide-title:${kind}`,
   }));
 
@@ -2587,9 +2640,9 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
       w: Math.min(headline.w, SLIDE_W - headline.x - 0.42),
       h: 0.62,
     };
-    const subtitleFont = roleBodyFont(preset, dense ? 11.5 : (kind === 'title' ? 14.5 : 13.5));
+    const subtitleFont = sparseCover?.subtitleFont ?? roleBodyFont(preset, dense ? 11.5 : (kind === 'title' ? 14.5 : 13.5));
     const availableSubtitleH = Math.max(0.28, SLIDE_H - box.y - 0.62);
-    const subtitleH = Math.min(
+    const subtitleH = sparseCover?.support.h ?? Math.min(
       availableSubtitleH,
       Math.max(box.h, estimateTextHeight(subtitle, subtitleFont, box.w, 1.18) + 0.22),
     );
@@ -2601,7 +2654,7 @@ function renderContractStage(slide, slideData, preset, contract, kind) {
       fontFace: preset.font_body,
       fontSize: subtitleFont,
       color: muted,
-      fit: 'shrink',
+      fit: sparseCover ? undefined : 'shrink',
       valign: 'top',
     }));
   }
@@ -3266,10 +3319,13 @@ function renderStandard(pptx, slide, slideData, preset) {
     const rawBullets = (Array.isArray(slideData.bullets) ? slideData.bullets : [])
       .map((item) => safeText(item && typeof item === 'object' ? item.text : item))
       .filter(Boolean);
-    const decisionBodies = [
-      safeText(slideData.body),
-      ...rawBullets,
-    ].filter(Boolean);
+    const decisionBody = safeText(slideData.body);
+    if (!decisionBody && !recipeSlots.length && Array.isArray(slideData.bullets)
+        && !slideData.bullets.some((item) => Number(item?.level) > 0)
+        && renderLabeledDecisionRows(slide, slideData, preset, header, decisionContract, rawBullets)) {
+      return;
+    }
+    const decisionBodies = [decisionBody, ...rawBullets].filter(Boolean);
     const quadrants = decisionBodies.map((_body, index) => ({
       title: safeText(recipeSlots[index], index === 0 ? 'Decision' : `Detail ${index}`)
         .replace(/(^|[\s/_-])\w/g, (match) => match.toUpperCase()),
@@ -8221,6 +8277,75 @@ function renderMatrixOpenQuadrants(slide, slideData, preset, header, quadrants, 
   attachNotes(slide, slideData);
 }
 
+function renderLabeledDecisionRows(slide, slideData, preset, header, contract, bullets) {
+  if (bullets.length < 2 || bullets.length > 4 || slideData.role_layout_variant
+      || Array.isArray(slideData.quadrants)
+      || safeText(slideData.summary_callout || slideData.key_summary || slideData.takeaway)) {
+    return false;
+  }
+  const fields = bullets.map((bullet) => bullet.match(/^([\p{L}][\p{L}\p{M}\p{N} '&/()-]{0,23}:[ \t]+)(\S[^\r\n]*)$/u));
+  if (fields.some((field) => !field)) return false;
+
+  const body = roleBodyBox(header, slideData, preset, { topGap: 0.14, footerReserve: 0.58 });
+  const labelFont = roleBodyFont(preset, 17);
+  const valueFont = roleBodyFont(preset, 25);
+  const labelPad = 0.18;
+  const valuePad = 0.22;
+  const labelW = Math.max(body.w * 0.18, Math.max(...fields.map(([, label]) =>
+    textWidth(label, labelFont, preset.font_heading, true))) + 2 * labelPad + 0.10);
+  const valueW = body.w - labelW;
+  const rowH = valueFont / 72 * 1.28 + 0.43;
+  const ledgerH = rowH * fields.length;
+  if (labelW > body.w * 0.38 || ledgerH > body.h || fields.some(([, , value]) =>
+    textWidth(value, valueFont, preset.font_body) > valueW - 2 * valuePad - 0.10)) {
+    return false;
+  }
+
+  const top = body.y + (body.h - ledgerH) / 2;
+  const background = cleanHex(preset.bg, 'FFFFFF');
+  const rule = cleanHex(preset.line, 'CBD5E1');
+  const accent = firstReadableColor(background, [preset.accent_primary, preset.text, '111111', 'FFFFFF'], 3);
+  const color = firstReadableColor(background, [preset.text, '111111', 'FFFFFF']);
+  const shadeLabels = contrastRatio(color, rule) >= 4.5;
+  // PptxGenJS emits text margins in left, right, bottom, top order.
+  const horizontalMargins = (pad) => [pad * 72, pad * 72, 0, 0];
+  const slots = fields.map(([, label, value], index) => {
+    const y = top + index * rowH;
+    slide.addShape('line', shapeOpts({
+      x: body.x, y, w: body.w, h: 0,
+      line: { color: index === 0 ? accent : rule, width: index === 0 ? 1.2 : 0.65 },
+      objectName: `role-contract-slot:decision:${index}`,
+    }));
+    slide.addText(label, textOpts({
+      x: body.x, y, w: labelW, h: rowH, margin: horizontalMargins(labelPad),
+      fontFace: preset.font_heading, fontSize: labelFont, bold: true, color,
+      fill: shadeLabels ? { color: rule, transparency: 66 } : undefined,
+      valign: 'middle', wrap: false, objectName: `decision:${index}:label`,
+    }));
+    slide.addText(value, textOpts({
+      x: body.x + labelW, y, w: valueW, h: rowH, margin: horizontalMargins(valuePad),
+      fontFace: preset.font_body, fontSize: valueFont, color,
+      valign: 'middle', wrap: false, objectName: `decision:${index}:body`,
+    }));
+    return { slot: `decision_${index}`, x: body.x, y, w: body.w, h: rowH };
+  });
+  slide.addShape('line', shapeOpts({
+    x: body.x, y: top + ledgerH, w: body.w, h: 0,
+    line: { color: rule, width: 0.65 },
+  }));
+
+  addFooter(slide, preset, slideData);
+  attachNotes(slide, slideData);
+  markRoleContractExecution(slideData, preset, 'decision', slots.map(({ slot }) => slot));
+  if (slideData.__roleContractExecution) {
+    slideData.__roleContractExecution.adaptation = 'labeled-decision-rows';
+    slideData.__roleContractExecution.source_system_id = safeText(contract.system_id);
+    slideData.__roleContractExecution.executed_slots = slots;
+    slideData.__roleContractExecution.rendered_item_count = slots.length;
+  }
+  return true;
+}
+
 function renderReadableDecisionLedger(slide, slideData, preset, header, contract, quadrants) {
   const { planReadableRole, wrapText } = require('./readable_role_layouts.js');
   let body = roleBodyBox(header, slideData, preset, { topGap: 0.12, consumeSummary: true, footerReserve: 0.58 });
@@ -11170,9 +11295,9 @@ function renderChartContract(pptx, slide, slideData, preset, payload, facts, not
           && chartOptions.barDir === 'col' && chartOptions.barGrouping === 'clustered';
         if (separateValues || options.barOverlapPct !== undefined)
           chartOptions.barOverlapPct = Number(options.barOverlapPct ?? -60);
-        if (separateValues || options.barGapWidthPct !== undefined)
-          chartOptions.barGapWidthPct = Number(options.barGapWidthPct ?? 100);
+        if (separateValues) chartOptions.barGapWidthPct = 100;
       }
+      if (options.barGapWidthPct != null) chartOptions.barGapWidthPct = Number(options.barGapWidthPct);
       if (chartOptions.barDir === 'col' && chartOptions.h <= 2.4) {
         // Compact plots need predictable native category rows, not Office's
         // automatic long-label placement. Reflow words without changing labels.
@@ -11502,10 +11627,9 @@ function renderChart(pptx, slide, slideData, preset) {
         `Editable ${safeText(payload.type, 'data')} chart for ${safeText(slideData.title || payload.title, 'the slide')}.`,
       ),
     };
-    if (String(payload.type || '').toLowerCase() === 'bar' && safeText(options.barDir)) {
-      chartOptions.barDir = safeText(options.barDir);
-    } else if (String(payload.type || '').toLowerCase() === 'bar') {
-      chartOptions.barDir = 'col';
+    if (String(payload.type || '').toLowerCase() === 'bar') {
+      chartOptions.barDir = safeText(options.barDir, 'col');
+      if (options.barGapWidthPct != null) chartOptions.barGapWidthPct = Number(options.barGapWidthPct);
     }
     slide.addChart(type, series, chartOptions);
   }

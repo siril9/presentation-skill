@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from model_adaptive_workflow import EXHIBIT_GUIDANCE, POSSIBLE_COMPARISON, source_content_shapes
 from style_reference_catalog import REQUIRED_CONTENT_TREATMENTS, preset_style_reference
 
 
@@ -396,6 +397,8 @@ the strongest evidence and relevant limits, and close with the implication
 the evidence supports. Produce a source patch packet for `outline.json`,
 `content_plan.json`, `evidence_plan.json`, `asset_plan.json`, and `notes.md`.
 
+{exhibit_guidance}
+
 Return ONLY valid JSON. Do not include prose outside JSON.
 Save the JSON as `{workspace}/outline_authoring_handoff.json`, then apply it
 with `python3 scripts/apply_outline_authoring_handoff.py --workspace {workspace}
@@ -639,9 +642,11 @@ Authoring rules:
 - For lab/report decks, prefer evidence-first variants: `scientific-figure`,
   `image-sidebar`, `lab-run-results`, `table`, `chart`, then
   `comparison-2col` or concise standard report slides.
-- Use existing generated artifact aliases when available. Do not invent local
-  file paths, chart JSON, table JSON, or image paths. If the needed artifact is
-  absent, add the need to `asset_plan_updates` and `notes_append` instead.
+- Use an editable chart or table payload for verified values already present
+  in the request, notes, or evidence plan. Use generated artifact aliases when
+  available and cite the underlying source. Record missing evidence or assets
+  in `asset_plan_updates` and `notes_append` without inventing values,
+  citations, or paths. Treat synthetic scaffold content as layout help only.
 - When a `presentation_skill_artifact_rebuild_context_v1` block is available,
   preserve its rebuild, inspect, auto-bind, and validation commands in
   `artifact_rebuild_plan` and `main_agent_handoff.commands_after_patch` when
@@ -685,9 +690,18 @@ def render_outline_authoring_prompt(
     reference_limit: int = 5000,
 ) -> str:
     resolved_workspace = workspace.expanduser().resolve()
+    request = user_prompt.strip()
+    if not request:
+        saved_brief = _load_json(resolved_workspace / "agent_brief.json")
+        if isinstance(saved_brief, dict) and isinstance(saved_brief.get("user_request"), str):
+            request = saved_brief["user_request"].strip()
+    exhibit_guidance = list(EXHIBIT_GUIDANCE)
+    if source_content_shapes(request):
+        exhibit_guidance.insert(0, POSSIBLE_COMPARISON)
     return PROMPT_TEMPLATE.format(
         workspace=str(resolved_workspace),
-        user_prompt=user_prompt.strip() or "<infer from design_contract.json and planning files>",
+        user_prompt=request or "<infer from design_contract.json and planning files>",
+        exhibit_guidance="\n".join(f"- {line}" for line in exhibit_guidance),
         slide_quality_context=_slide_quality_context(resolved_workspace),
         style_reference_context=_style_reference_authoring_context(resolved_workspace),
         artifact_aliases=_artifact_alias_summary(resolved_workspace),

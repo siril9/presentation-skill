@@ -88,6 +88,28 @@ class PresentCliTests(unittest.TestCase):
             self.assertEqual(args.handler(args), 0)
         run.assert_called_once_with("runtime_doctor.py", ["--bootstrap", "--json", "--require-render"])
 
+    def test_public_brief_recognizes_comparable_values_in_the_supplied_prose(self) -> None:
+        readme = (ROOT / "examples/library_pickup/README.md").read_text(encoding="utf-8")
+        source = next(line.removeprefix("> ") for line in readme.splitlines() if line.startswith("> "))
+        base_command = [
+            sys.executable, str(PRESENT), "brief", "--topic", "Friday evening library pickup",
+            "--prompt", source, "--slides", "4",
+        ]
+        for profile in ("auto", "fast"):
+            with self.subTest(profile=profile):
+                result = subprocess.run(
+                    [*base_command, "--profile", profile], cwd=tempfile.gettempdir(),
+                    capture_output=True, text=True, check=True,
+                )
+                brief = json.loads(result.stdout)
+                self.assertEqual(brief["agent_profile"], "balanced" if profile == "auto" else "fast")
+                self.assertEqual(brief["user_request"], source)
+                self.assertEqual(brief["source_content_shapes"], ["chart", "table"])
+                self.assertNotIn("comparison-2col", brief["requested_variants"])
+                if profile == "fast":
+                    sequence = brief["route_candidates"][0]["starter_sequence"]
+                    self.assertEqual(sequence[1]["variant"], "chart")
+
     def test_validate_forwarding(self) -> None:
         args = present._parser().parse_args(["validate", "--outline", "examples/outline.json", "--strict", "--json"])
         with patch.object(present, "_run", return_value=0) as run:
