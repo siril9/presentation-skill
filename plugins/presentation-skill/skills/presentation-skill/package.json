@@ -1,9 +1,12 @@
 {
   "name": "presentation-skill",
   "version": "0.14.0",
-  "description": "Open-source presentation skill for Codex, ChatGPT agents, and OpenAI-style agents that build, edit, and QA polished PowerPoint PPTX presentations, slides, and slide decks.",
+  "description": "Source-first PowerPoint compiler, design-system router, and QA loop for coding agents",
   "license": "MIT",
   "private": false,
+  "bin": {
+    "present": "scripts/present.py"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/siril9/presentation-skill.git"

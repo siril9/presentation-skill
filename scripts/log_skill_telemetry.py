@@ -25,8 +25,27 @@ import argparse
 import datetime as dt
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Iterable
+
+
+def _is_temp_workspace(workspace: Path) -> bool:
+    resolved = workspace.expanduser().resolve()
+    temp_roots = {
+        Path(tempfile.gettempdir()).resolve(),
+        Path("/tmp").resolve(),
+        Path("/private/tmp"),
+        Path("/var/folders"),
+        Path("/private/var/folders"),
+    }
+    for root in temp_roots:
+        try:
+            if resolved == root or resolved.is_relative_to(root):
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
 
 
 def _iso_now() -> str:
@@ -93,7 +112,12 @@ def _rows_from_qa(path: Path, workspace: str) -> Iterable[dict[str, Any]]:
             "geometry_error_count": payload.get("geometry_error_count", 0),
             "geometry_warning_count": payload.get("geometry_warning_count", 0),
             "visual_warning_count": payload.get("visual_warning_count", 0),
+            "visual_review_warning_count": payload.get("visual_review_warning_count", 0),
+            "design_error_count": payload.get("design_error_count", 0),
             "design_warning_count": payload.get("design_warning_count", 0),
+            "accessibility_error_count": payload.get("accessibility_error_count", 0),
+            "accessibility_warning_count": payload.get("accessibility_warning_count", 0),
+            "source_fidelity_error_count": payload.get("source_fidelity_error_count", 0),
         },
     )
     for v in payload.get("geometry_violations") or []:
@@ -170,7 +194,16 @@ def main() -> int:
         "--log",
         help="Log file path (default: <skill>/.skill_telemetry/failures.jsonl)",
     )
+    parser.add_argument(
+        "--include-temp",
+        action="store_true",
+        help="Also append telemetry for ephemeral temporary workspaces.",
+    )
     args = parser.parse_args()
+
+    workspace_path = Path(args.workspace).expanduser().resolve()
+    if not args.log and not args.include_temp and _is_temp_workspace(workspace_path):
+        return 0
 
     if args.log:
         log_path = Path(args.log).expanduser().resolve()
@@ -182,7 +215,7 @@ def main() -> int:
         )
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
-    workspace = str(Path(args.workspace).expanduser().resolve())
+    workspace = str(workspace_path)
 
     rows: list[dict[str, Any]] = []
     if args.preflight_json:

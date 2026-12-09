@@ -351,33 +351,32 @@ def _analyze_text_shapes(prs: Presentation) -> list[dict[str, Any]]:
             is_footer_like = y >= slide_h - 0.75 and font_pt <= 13
             is_caption_like = font_pt <= 12.5
 
-            if not is_footer_like:
-                if is_caption_like and font_pt < 8.0 and (
-                    is_footer_like or (y > 1.40 and len(text) >= 28)
-                ):
-                    issues.append(
-                        _issue(
-                            slide_num,
-                            "caption_font_too_small",
-                            "warning",
-                            f"Caption-like text is {font_pt:.1f}pt.",
-                            shape_id=str(record["shape_id"]),
-                            suggestion="Use at least 8pt for captions and source lines.",
-                            extra={"font_pt": round(font_pt, 1)},
-                        )
+            if is_caption_like and font_pt < 8.0 and (
+                is_footer_like or (y > 1.40 and len(text) >= 28)
+            ):
+                issues.append(
+                    _issue(
+                        slide_num,
+                        "caption_font_too_small",
+                        "warning",
+                        f"Caption-like text is {font_pt:.1f}pt.",
+                        shape_id=str(record["shape_id"]),
+                        suggestion="Use at least 8pt for captions and source lines.",
+                        extra={"font_pt": round(font_pt, 1)},
                     )
-                elif not is_title_like and not is_footer_like and y > 1.35 and font_pt < 10.0:
-                    issues.append(
-                        _issue(
-                            slide_num,
-                            "body_font_small",
-                            "info",
-                            f"Body-like text is {font_pt:.1f}pt.",
-                            shape_id=str(record["shape_id"]),
-                            suggestion="Check readability; use larger text or split dense content if this is not a table/caption.",
-                            extra={"font_pt": round(font_pt, 1)},
-                        )
+                )
+            elif not is_title_like and not is_footer_like and y > 1.35 and font_pt < 10.0:
+                issues.append(
+                    _issue(
+                        slide_num,
+                        "body_font_small",
+                        "info",
+                        f"Body-like text is {font_pt:.1f}pt.",
+                        shape_id=str(record["shape_id"]),
+                        suggestion="Check readability; use larger text or split dense content if this is not a table/caption.",
+                        extra={"font_pt": round(font_pt, 1)},
                     )
+                )
 
             if is_title_like and len(lines) >= 3:
                 issues.append(

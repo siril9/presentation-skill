@@ -63,12 +63,41 @@ test('schemas reject extra commands and malformed revisions before calling backe
   } finally { await close(); }
 });
 
-test('backend errors do not expose host paths or executable output', async () => {
+test('backend errors return safe actionable hints without exposing host paths or secrets', async () => {
   const { client, close } = await connection({ inspect: async () => { const error = new Error('/private/secret/api-key'); error.code = 'STALE_REVISION'; throw error; } });
   try {
     const response = await client.callTool({ name: 'presentation_open', arguments: { deck_id: 'demo' } });
     assert.equal(response.isError, true);
     assert.equal(response.structuredContent.error, 'STALE_REVISION');
+    assert.match(response.structuredContent.hint, /source changed/i);
     assert.doesNotMatch(JSON.stringify(response), /secret|api-key/);
+  } finally { await close(); }
+});
+
+test('presentation_update_slide schema accepts bullets, footer, and interpretation while staying strict', async () => {
+  let received;
+  const { client, close } = await connection({ update: async (args) => { received = args; return { deck_id: 'demo', revision, slides: [], qa: { state: 'not_built', visual_review: 'pending' } }; } });
+  try {
+    const ok = await client.callTool({
+      name: 'presentation_update_slide',
+      arguments: {
+        deck_id: 'demo',
+        slide_id: 'slide-1',
+        revision,
+        changes: { bullets: ['A', 'B'], footer: 'Source: S1', interpretation: 'Key finding' },
+      },
+    });
+    assert.notEqual(ok.isError, true);
+    assert.deepEqual(received.changes.bullets, ['A', 'B']);
+    const bad = await client.callTool({
+      name: 'presentation_update_slide',
+      arguments: {
+        deck_id: 'demo',
+        slide_id: 'slide-1',
+        revision,
+        changes: { bullets: [], footer: 'Source: S1' },
+      },
+    });
+    assert.equal(bad.isError, true);
   } finally { await close(); }
 });

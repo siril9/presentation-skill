@@ -1,250 +1,237 @@
 # presentation-skill
 
-A skill for coding agents that produces editable PowerPoint decks from structured source files. The idea is to treat a deck like code: `outline.json` is the source, scripts build the `.pptx`, and a validation loop checks layout, density, and design-taste issues before delivery.
+A source-first PowerPoint compiler and verification loop for coding agents. Author structured JSON, build natively editable `.pptx` slides, check layout and retained evidence, and inspect actual renders before delivery.
 
 [![Release](https://img.shields.io/github/v/release/siril9/presentation-skill?sort=semver)](https://github.com/siril9/presentation-skill/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111827.svg)](LICENSE)
 [![Built with pptxgenjs](https://img.shields.io/badge/renderer-pptxgenjs-2563eb.svg)](templates/pptxgenjs/README.md)
 [![skills.sh](https://skills.sh/b/siril9/presentation-skill)](https://www.skills.sh/siril9/presentation-skill/presentation-skill)
 
-![v0.14 scientific and report study preview](examples/v0.14_lab_showcase.jpg)
+![Scientific and report studies built with presentation-skill](examples/v0.14_lab_showcase.jpg)
 
-*Three eight-slide studies: calibration, contrast drift, and sampling. 24 actual slides with invented synthetic nonclinical data, editable charts/tables, and explicit limitations.*
+*Six slides from three eight-slide synthetic scientific studies (calibration, signal contrast, and sampling): native editable charts, tables, ordered methods, dominant plots, and measured interpretation sidebars.*
 
-Ask an agent for a lab report, board memo, investor update, clinical dashboard, policy brief, or scientific figure deck. The skill writes source JSON, routes style and content structure, builds an editable `.pptx`, and runs QA instead of shipping a screenshot or a stack of centered bullets.
+![Cross-domain slide showcase across lab, editorial, KPI, and operations decks](examples/v0.13_showcase.jpg)
 
-## Why
+*Cross-domain range from the same compiler: lab evidence tables, editorial sequencing, dark KPI framing, and operational decision registers.*
 
-Most agent-built slide decks pass automated checks and still look bad. Dead whitespace, centered body text, the same three-card layout used five times in a row, generic stock-icon clusters. They feel like AI output even when the words are right.
+Full eight-slide contact sheets: [white calibration](examples/v0.14_lab_studies/white_calibration_contact_sheet.jpg), [dark contrast](examples/v0.14_lab_studies/dark_contrast_contact_sheet.jpg), and [light sampling report](examples/v0.14_lab_studies/light_river_report_contact_sheet.jpg). Download all [three editable decks and reproducible source](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/presentation-skill-v0.14-lab-studies.zip), or individual [calibration](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/white_calibration.pptx), [contrast](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/dark_contrast.pptx), and [sampling](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/light_river_report.pptx) files. The [release manifest](examples/v0.14_lab_studies/release_manifest.json) maps all 24 slides to their source files and review receipts. Earlier proof archive: [v0.13.1 release](https://github.com/siril9/presentation-skill/releases/tag/v0.13.1).
 
-The model chooses the argument and composition; the skill supplies editable geometry and checks. Presets provide a coherent base, not a mandatory slide sequence. A descriptor corpus and a small original visual library offer design context on demand. The validation loop catches layout regressions and lost source content before delivery.
+## Quick Start (60 Seconds)
 
-## When to use this skill
+### 1. Install
 
-Reach for it when an agent needs to:
-
-- build a one-off PowerPoint `.pptx`, slide deck, or presentation from a single prompt (quick-deck mode, no workspace needed)
-- generate a `.pptx` from a structured `outline.json`
-- redesign, rebuild, or extend an existing slide deck
-- run layout and design QA on a generated deck
-- assemble a lab, clinical, board, investor, or editorial deck with consistent style
-- maintain a reusable presentation workspace that can be re-rendered later
-
-Quick-deck mode is the right path for one-shot 5-10 slide decks. Workspace mode is for decks that will be iterated, audited, or rebuilt later.
-
-Skip it for text-only brainstorming where no deck artifact is needed, or for direct edits to a generated `.pptx` when its workspace source files are available (fix the source instead).
-
-Skill name: `presentation-skill`. Aliases for fuzzy skill matching and search: `powerpoint-deck-builder`, `pptx-skill`, PowerPoint skill, PPTX skill, slide-deck generator, slides generator, deck builder, presentation generator, presentation maker, PowerPoint generator, agent presentation skill, Codex presentation skill, ChatGPT presentation skill.
-
-## What's actually in the box
-
-- **A pptxgenjs renderer with 16 content variants plus title and section slides.** `standard`, `split`, `cards-2`, `cards-3`, `timeline`, `stats`, `kpi-hero`, `comparison-2col`, `matrix`, `chart`, `table`, `lab-run-results`, `image-sidebar`, `scientific-figure`, `flow`, and `generated-image`. Native ordered methods carry 2-4 editable stages with titles and details; Mermaid remains optional. Scientific figures offer four layouts and `open`, `ruled`, or `panel` frames, with measured interpretation sidebars rather than shrinking text to fit.
-- **A preset system across 13 style families.** Lab report, executive clinical, board risk memo, investor reveal, editorial report, civic science policy, and so on. Each owns a palette, font pair, density profile, and bounded visual interpretation.
-- **Eight full-deck composition grammars above the presets.** Answer Pyramid, Evidence Plate, Care Pathway, Editorial Spread, Thesis Stage, Operating Grid, Public Docket, and Telemetry Canvas own role contracts for title, section, evidence, comparison, chart, table, decision, and references. A semantic render plan keeps role and visual variant separate, uses v2 geometry only for supported pairs, and records explicit v1/legacy fallbacks instead of silently substituting layouts. Slide overrides stay bounded to `primary`, `alternate`, or `dense`.
-- **A descriptor-only style corpus (~2,200 records) atomized into a composable token atlas.** The corpus carries described palettes, layouts, density patterns, and structural motifs from public deck-like sources (no copied assets). It's processed into 311 atoms across 12 types. New workspaces route the topic to a preset and independently select a composition grammar, so an advanced model can mix bounded design signals instead of receiving one static template.
-- **A lightweight model-adaptive entrypoint.** `present.py` offers compact briefs, optional intake questions, and up to three original visual references matched to the content. Even the fast brief exposes supported figure, sidebar, and methods fallbacks without claiming v2 slot execution. One capable model, including GPT-6.1, can use the same contracts; no model-specific or multi-agent setup is required. Field-level repair packets and automatic verified render reuse keep iteration small without skipping QA.
-- **A layered QA loop with exact-review receipts.** Geometry, rendered-image inspection, placeholder detection, design rules, and optional accessibility checks catch deterministic failures. For high-stakes delivery, a human/model verdict can be bound to the exact PPTX and rendered-slide hashes, so a rebuilt deck cannot reuse stale approval.
-- **Workspace mode with a versioned Deck IR.** Planning sources live beside `outline.json`; each build derives a deterministic coordinate-free `deck_ir.json` with stable object IDs, semantic intent, evidence links, and editability metadata. Readiness diagnostics tell the agent what to fix next instead of re-running blind.
-- **Preserve-by-default reference editing.** A standalone `.pptx` can be inspected into stable slide/shape IDs, patched through registered text/alt-text actions with preconditions, and checked to prove untouched geometry, style, and text stayed unchanged.
-- **An honest cross-generator benchmark protocol.** A frozen hidden prompt matrix, exact artifact ingestion, hard gates, blinded Content/Aesthetics/Editability review, and paired bootstrap analysis support same-denominator Codex-native, Claude Code, and skill comparisons. The harness never pretends it executed an external generator.
-
-## See it
-
-![Eight-slide white calibration study](examples/v0.14_lab_studies/white_calibration_contact_sheet.jpg)
-
-*A quantitative calibration decision with dominant figures, an ordered native method, editable chart/table evidence, and explicit limitations. Invented nonclinical data only.*
-
-Other full studies: [dark contrast seminar](examples/v0.14_lab_studies/dark_contrast_contact_sheet.jpg) and [light sampling report](examples/v0.14_lab_studies/light_river_report_contact_sheet.jpg).
-
-Download [three decks and reproducible source](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/presentation-skill-v0.14-lab-studies.zip), or individual [calibration](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/white_calibration.pptx), [contrast](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/dark_contrast.pptx), and [sampling](https://github.com/siril9/presentation-skill/releases/download/v0.14.0/light_river_report.pptx) decks. The [release manifest](examples/v0.14_lab_studies/release_manifest.json) maps all 24 actual slides to their source and review evidence.
-
-These are synthetic design studies, not empirical findings or a model/generator benchmark.
-
-History: [previous proof and downloads](https://github.com/siril9/presentation-skill/releases/tag/v0.13.1).
-
-## Install
-
-### Install with skills.sh
-
-Install the skill for any supported coding agent:
+Install via `skills.sh` for Codex, Claude Code, Antigravity, or other supported CLI coding agents:
 
 ```bash
 npx skills add https://github.com/siril9/presentation-skill \
   --skill presentation-skill
 ```
 
-### Install as a Codex plugin
-
-Add this repo as a Codex plugin marketplace, then open `/plugins` in Codex and install `presentation-skill` from the **Presentation Skill** marketplace:
+Or add the repository Codex plugin marketplace and install `presentation-skill` from **Presentation Skill** in `/plugins`:
 
 ```bash
 codex plugin marketplace add siril9/presentation-skill --ref v0.14.0
 ```
 
-For local development against a checkout:
+Or clone locally and set up the pinned runtime:
 
 ```bash
-codex plugin marketplace add /absolute/path/to/presentation-skill
-```
-
-The marketplace entry lives at `.agents/plugins/marketplace.json` and points to `plugins/presentation-skill`, which bundles a synced snapshot of the root skill.
-
-An optional [Slide Review pilot](extensions/preview/README.md) adds a local MCP preview panel, selected-slide context, and source-first revisions. It uses the same renderer and QA; core use requires none of the extension's extra dependencies. The pilot is local, not a globally hosted service or a curated marketplace listing.
-
-### Install as a local skill
-
-Clone or copy this repo into your Codex skills directory:
-
-```bash
-git clone https://github.com/siril9/presentation-skill \
-  "${CODEX_HOME:-$HOME/.codex}/skills/presentation-skill"
-cd "${CODEX_HOME:-$HOME/.codex}/skills/presentation-skill"
+git clone https://github.com/siril9/presentation-skill
+cd presentation-skill
 npm install
 npm run setup:python
 npm run doctor
 ```
 
-`setup:python` creates `.venv`, installs the exact core Python versions from
-`scripts/requirements-runtime.txt`, and validates every required import. Run
-`npm run doctor` at any time to get the failing import and the exact repair
-commands. Optional extraction and data workflows may additionally require
-`markitdown[pptx]`, `matplotlib`, `pandas`, or `openpyxl`.
+`npm run doctor` (or `python3 scripts/present.py doctor`) checks the pinned Python environment, Node.js and `pptxgenjs` packages, and optional LibreOffice and Poppler render tools, printing exact repair commands if anything is missing. Add `--json` for machine output or `--require-render` to enforce LibreOffice availability.
 
-Core generation does not require LibreOffice. Render-based verification uses LibreOffice `soffice` and Poppler `pdftoppm` when available.
+### 2. Build and Verify Your First Deck
 
-Other coding agents can use the same `SKILL.md` through the skills.sh installer. The skill needs a local environment that can run Python and Node; a plain ChatGPT conversation is not an installation. [Discovery metadata and sharing details](DISCOVERY.md) are available for agent catalogs. This is a public GitHub skill and self-published Codex marketplace, not an assertion of official marketplace curation.
+Explore available presets, composition grammars, and slide variants, then build and verify the included example outline:
 
-## Try It
+```bash
+python3 scripts/present.py catalog all
+python3 scripts/present.py validate --outline examples/outline.json
+python3 scripts/present.py finalize \
+  --outline examples/outline.json \
+  --output /tmp/demo.pptx \
+  --qa-dir /tmp/demo-qa
+```
 
-Emit a compact route for a quick deck:
+If LibreOffice is not installed yet, pass `--skip-render` to `finalize` to run deterministic geometry, readability, contrast, and source-retention checks without slide rendering.
+
+### 3. Prompt Your Agent
+
+> Use `presentation-skill` to build a 7-slide editable PowerPoint deck. Author `outline.json` as source, pick a preset and composition grammar that fit the argument, use native charts, tables, or figures where they carry the evidence, and run QA plus rendered slide review before delivery.
+
+## Why I Built This
+
+Most AI slide tools trap users in a false binary:
+
+- **Web and HTML slide tools** look polished in a browser, then flatten into uneditable screenshots or lossy conversions the moment a collaborator asks for a PowerPoint file.
+- **Ad-hoc AI `pptxgenjs` or `python-pptx` scripts** emit editable shapes, then break in practice: wrapped titles collide with body copy, text shrinks to stay inside boxes, caveats quietly disappear, and every slide repeats the same three-card grid.
+
+`presentation-skill` bets on four architectural ideas instead:
+
+1. **Decks are source code.** `outline.json`, planning contracts, local data files, and figure scripts are the source of truth. The `.pptx` is a compiled build artifact. When something needs repair, fix the source and rebuild rather than hand-patching generated XML.
+2. **Clear division of labor.** The model owns the argument, evidence selection, and design judgment. Deterministic code owns layout geometry, native PowerPoint objects, and verification. The skill stays model-neutral and retrieval-on-demand so one capable model can run the full loop without heavyweight orchestration.
+3. **Argument drives structure, not palette.** Recoloring one template does not make a lab report read differently from a board memo or an editorial story. Eight full-deck composition grammars sit above 13 style families to control reading paths, framing, and spatial roles. Restraint is a first-class design mode: clean white scientific pages, crisp tables, and whitespace often beat decorative icons and card walls.
+4. **Verify both pixels and meaning.** A slide can pass every geometric overlap check while silently dropping a table caveat, unit, or chart value. Layered verification checks layout geometry, mapped source retention into native PowerPoint objects, and actual rendered slide images, binding approvals to exact PPTX and render hashes so a rebuild never reuses stale sign-off.
+
+## What You Can Do Today
+
+### One-Off Decks From a Prompt
+
+Generate a compact route brief, author `outline.json`, and run the full build-and-verify pipeline:
 
 ```bash
 python3 scripts/present.py brief \
   --topic "Q3 retention review" \
   --prompt "Board decision with a variance chart and owner table" \
-  --profile auto \
+  --pretty \
   --output quick_deck_agent_brief.json
-```
 
-After authoring `outline.json`, build, render, and verify it:
-
-```bash
 python3 scripts/present.py finalize \
   --outline /absolute/path/outline.json \
   --output /absolute/path/out.pptx \
   --qa-dir /absolute/path/pptx-qa
 ```
 
-The finalizer runs the strict geometry, whitespace, design, accessibility, render, and visual-review gates. Use a hash-bound visual-review receipt for high-stakes delivery.
+When checks catch a problem, `repair_packet.json` points directly to the affected slide, source field, measured warning, and rendered image. Verified render caching accelerates rebuilds without ever caching visual approval. When design direction is genuinely uncertain, preview 2 to 3 candidate styles on identical content before committing:
 
-For agents, the shortest useful prompt is:
+```bash
+python3 scripts/present.py audition \
+  --outline /absolute/path/outline.json \
+  --outdir /absolute/path/audition \
+  --presets lab-report editorial-minimal warm-terracotta
+```
 
-> Use `presentation-skill` to build a 7-slide editable PowerPoint deck. Treat `outline.json` as source, choose a preset that fits the topic, use charts/tables/figures where they help, and run the QA gate before delivery.
+### Scientific, Lab, and Data Reports
 
-## What people actually build with this
+Turn local CSV, TSV, Excel, or JSON datasets into reproducible figure scripts and bound slide artifacts:
 
-A few concrete use cases this skill is set up for, drawn from the variants and presets it ships with:
+```bash
+python3 scripts/present.py scaffold-data \
+  --workspace /absolute/path/decks/my-study \
+  --run \
+  --bind-outline
+```
 
-- **Lab and clinical data reports.** CSV in, scientific-figure slides with subfigure labels out. `lab-run-results` slides use semantic table coloring (red/green/yellow for pass/fail/status). `image-sidebar` for microscopy panels and workflow diagrams.
-- **Investor and board decks.** `kpi-hero`, `stats`, and `comparison-2col` variants with the `bold-startup-narrative` or `data-heavy-boardroom` presets. Generated charts cropped, slide-sized, and readable before assembly.
-- **Editorial and policy briefs.** `editorial-minimal`, `paper-journal`, and `warm-terracotta` presets with `image-sidebar`, `matrix`, `timeline`, and concise synthesis variants. Built for proof-burden + audience-posture decks rather than 10-bullet recap slides.
-- **Design gallery testing.** Build the same outline across all 13 presets with multiple header variants to see how a content shape lands in different design families. Useful when you don't know which preset fits a topic.
+The renderer ships with dedicated evidence structures: four scientific-figure layouts with `open`, `ruled`, or `panel` frames, measured interpretation sidebars that preserve readable type instead of shrinking prose, native editable 2 to 4 stage ordered methods (with Mermaid optional), semantic status tables (`lab-run-results`), and monochrome print-style options for lab and journal talks.
 
-## Feedback
+### Reusable Workspaces for Living Decks
 
-The most useful feedback is a concrete deck-quality miss: repeated layout, crowded text, weak chart/table/figure use, unreadable type, awkward whitespace, or a style that did not match the topic. Use the [deck quality feedback template](.github/ISSUE_TEMPLATE/deck_quality_feedback.yml) and include the prompt, preset, contact sheet, or `outline.json` when possible.
-
-## Workspaces
-
-For decks you'll rebuild or extend later, use workspace mode:
+For decks that will evolve across meetings or audits, initialize a workspace and separate fast drafts from full verified builds:
 
 ```bash
 python3 scripts/present.py init \
   --workspace /absolute/path/decks/my-deck \
   --title "My Deck Title" \
   --prompt "Original request" \
-  --profile auto \
   --style-preset auto
 
-# edit outline.json + brief, then:
-python3 scripts/present.py build \
-  --workspace /absolute/path/decks/my-deck
+python3 scripts/present.py build --workspace /absolute/path/decks/my-deck --draft
+python3 scripts/present.py build --workspace /absolute/path/decks/my-deck
 ```
 
-Add `--audit-packet` during initialization only when a full intake/multi-agent recovery ledger is useful.
+`init` also accepts `--reference-pptx` and `--source-outline` to seed a workspace from existing material, and `build` supports `--data-path` and `--scaffold-data-artifacts` for reproducible data updates. Full workspace reference: [`references/deck_workspace_mode.md`](references/deck_workspace_mode.md).
 
-Two scripts make workspaces self-driving:
+### Preserve-by-Default Editing on Existing PowerPoint Files
 
-- `report_workspace_readiness.py` — diagnoses what's wrong with the source files before you rebuild. Surfaces unbound artifacts, stale outlines, missing source recommendations, and ranks the next action.
-- `advance_workspace.py --execute` — runs the next deterministic action (bind artifacts, scaffold data figures, apply contracts) or hands back an agent-facing source-edit prompt when the next move needs an outline change.
+When you receive a standalone `.pptx` without outline source, inspect its stable slide and shape IDs first and choose the least invasive tool:
 
-Full workspace docs in [`references/deck_workspace_mode.md`](references/deck_workspace_mode.md).
-
-## Verification
-
-`qa_gate.py` runs three classes of check:
-
-1. **Geometric** — text overflow, element overlap, low-contrast text, narrow text boxes that force excessive wrapping, decorative lines positioned for single-line titles that wrapped to two, footer collisions, insufficient slide margins.
-2. **Visual** (optional, requires render) — slides are exported to JPGs and inspected with a prompt biased toward finding problems. Catches things geometric checks miss (white-band issues on dark backgrounds, mermaid pile-ups, decorative elements bleeding into content).
-3. **Content** — placeholder detection plus mapped semantic source-retention checks on native PowerPoint text, table cells, and chart values, including declared method titles/details and figure/sidebar interpretation. Catches leftover stubs and lost captions, caveats, units, or data. This is not factual verification or exhaustive coverage of every source field.
-
-A deck isn't declared ready until the deterministic gate passes and the rendered slides have been reviewed. Fix actual findings and rerun the affected checks; a rebuild cannot reuse stale visual approval.
-
-Run with `--skip-render` for fast iteration without LibreOffice; drop `--skip-render` for the full render-and-inspect pass.
-
-## Project layout
-
+```bash
+python3 scripts/present.py inspect --input deck.pptx --output manifest.json
+python3 scripts/present.py patch --input deck.pptx --patch patch.json --output deck_v2.pptx --report report.json
+python3 scripts/present.py extract-outline --input deck.pptx --format outline --output outline.json
+python3 scripts/present.py extract-style --input deck.pptx --output style_report.json
 ```
+
+Guarded patches cover text, alt-text, and table-cell updates with preconditions, proving that untouched object identity, geometry, styling, and text remained intact. `extract-outline --format outline` emits a preflight-valid `outline.json` when you want to migrate an older deck into source-first workflows. Details in [`references/editing.md`](references/editing.md).
+
+### Interactive Slide Review Beside Chat (Local MCP Pilot)
+
+An optional local MCP extension in [`extensions/preview/`](extensions/preview/README.md) opens a **Slide Review** panel beside your coding-agent chat. Select any slide to inspect its current render and QA findings, audition across all 13 presets on identical content, and request bounded source edits guarded by exact revision checks. Rebuilds run through the same renderer and QA loop and automatically invalidate stale previews. Core CLI and skill usage requires none of the extension dependencies.
+
+## How It Is Built
+
+- **Editable pptxgenjs compiler**: 16 content variants (`standard`, `split`, `cards-2`, `cards-3`, `timeline`, `stats`, `kpi-hero`, `comparison-2col`, `matrix`, `chart`, `table`, `lab-run-results`, `image-sidebar`, `scientific-figure`, `flow`, and `generated-image`) plus title and section slides. Native text, ordered methods, charts, and tables remain editable in PowerPoint.
+- **Design system above palettes**: 13 style families (`lab-report`, `executive-clinical`, `data-heavy-boardroom`, `bold-startup-narrative`, `sunset-investor`, `forest-research`, `midnight-neon`, `paper-journal`, `arctic-minimal`, `charcoal-safety`, `lavender-ops`, `warm-terracotta`, and `editorial-minimal`) paired with 8 composition grammars (`Answer Pyramid`, `Evidence Plate`, `Care Pathway`, `Editorial Spread`, `Thesis Stage`, `Operating Grid`, `Public Docket`, and `Telemetry Canvas`).
+- **On-demand style memory**: A descriptor-only corpus of roughly 2,200 public deck-like records (no copied slide assets or templates) and a small original visual reference set provide bounded design signals without bloating model prompts.
+- **Coordinate-free Deck IR**: Every workspace build emits a versioned `deck_ir.json` capturing stable semantic object IDs, reading order, evidence links, and editability metadata while leaving pixel placement to the renderer.
+- **Layered verification**: Static preflight (`present.py validate`), geometry and whitespace checks, mapped visible source-retention checks on native text/tables/charts, accessibility checks, and rendered slide inspection (`present.py qa --pptx out.pptx --out-dir /tmp/qa`, or add `--skip-render` without LibreOffice). Hash-bound review receipts (`scripts/visual_review_receipt.py`) prevent stale approval across rebuilds.
+- **Honest cross-generator benchmark protocol**: An offline, same-denominator evaluation harness in [`references/benchmark_protocol.md`](references/benchmark_protocol.md) with frozen hidden prompt manifests, three seeds per prompt, blinded Content/Aesthetics/Editability scoring, zero dropped failures, and paired bootstrap confidence intervals.
+
+### Project Layout
+
+```text
 presentation-skill/
-├── SKILL.md                  # full skill spec for agents
-├── agents/openai.yaml        # OpenAI-style agent prompt
-├── scripts/                  # builders, QA, workspace tools
-├── templates/pptxgenjs/      # variants + presets (JS renderer)
-├── templates/python/         # python-pptx renderer (legacy + niche)
-├── references/               # outline schema, planning schemas,
-│                             # style corpus, design guidance
-├── examples/outline.json     # minimum-viable outline example
-└── decks/                    # release showcases and gallery decks
+├── SKILL.md                  # agent workflow contract
+├── DESIGN.md                 # typography, layout, and design DNA rules
+├── ROADMAP.md                # shipped baseline and forward engineering tracks
+├── DISCOVERY.md              # cross-agent discovery and install guide
+├── agents/                   # agent prompt and machine discovery metadata
+├── scripts/                  # present.py CLI, builders, QA, Deck IR, reference patching
+├── templates/pptxgenjs/      # 16 editable slide variants, 13 presets, 8 grammars
+├── schemas/                  # JSON schemas (including Deck IR)
+├── references/               # progressive-load schemas, style corpus, benchmark protocol
+├── examples/                 # quickstart outline and v0.14 reproducible lab studies
+├── extensions/preview/       # optional local Slide Review MCP extension
+├── plugins/                  # synced Codex plugin marketplace snapshot
+├── docs/                     # release notes, prior-art research, publication guide
+└── tests/                    # Python unittest and Node renderer test suites
 ```
 
-## Agent integration
+## Where I Want to Push This Next
 
-Codex and other OpenAI-style agents trigger this skill for PowerPoint, `.pptx`, slide deck, presentation, deck editing, and layout-QA requests. The full agent contract lives in [`SKILL.md`](SKILL.md). Key rules:
+The full engineering roadmap lives in [`ROADMAP.md`](ROADMAP.md). The seven concrete directions I am pushing next grow directly out of the foundations already in this repository:
 
-- Source-first: write `outline.json` first, not inline `pptxgenjs` or `python-pptx` code.
-- Fix the source files, never the `.pptx` artifact.
-- Run QA before delivery. If QA fails, rebuild from source.
+1. **Native PowerPoint Slide Masters and Named Placeholders**: Compile shared styling and framing into real OOXML masters and layouts so humans editing delivered decks in PowerPoint inherit clean slide masters instead of loose positioned shapes.
+2. **Deck IR as the Single Compiler Spine**: Promote coordinate-free `deck_ir.json` from build artifact to primary compiler input, and audit actual emitted `.pptx` editability against declared IR intent so every raster fallback and font substitution is recorded explicitly.
+3. **Interactive Slide Review as a Daily Workflow**: Grow [`extensions/preview/`](extensions/preview/README.md) from a local pilot into a richer source-first review studio supporting inline table, chart, and figure edits, smoother host-agnostic setup across coding agents, and an optional standalone local review mode.
+4. **Deeper Preserve-by-Default Editing for Existing Decks**: Build semantic reference-deck catalogs (slide roles, protected regions, master inheritance) and expand guarded patching beyond text, alt-text, and table cells to native chart series and media swaps with non-regression proofs.
+5. **First-Class Scientific Data and Notebook Pipelines**: Streamline CSV, Excel, and Python/Jupyter workflows into slide-sized figures and native tables with automated provenance checks for units, denominators, zero-baseline bars, and print-grade legibility.
+6. **Published Blinded Cross-Generator Benchmarks**: Run and publish transparent same-denominator comparisons using [`references/benchmark_protocol.md`](references/benchmark_protocol.md) with full denominators and zero dropped failures.
+7. **Lean Core and Cross-Agent Portability**: Separate public runtime scripts cleanly from maintainer showcase tools and verify consistent behavior across Codex, Claude Code, Antigravity, and other `skills.sh` agents.
 
-Discovery metadata for agents and shareable summaries for humans live in [`DISCOVERY.md`](DISCOVERY.md) and [`agents/discovery.json`](agents/discovery.json).
-Sharing copy and publication boundaries live in [`docs/PROMOTION.md`](docs/PROMOTION.md).
+## Scope and Boundaries
+
+- **Local execution environment**: Building decks requires local Node.js and Python. Render-based visual verification uses LibreOffice (`soffice`) and Poppler (`pdftoppm`) when available; static builds and `--skip-render` checks run without them. Ordinary web chat without local tool execution cannot run this workflow directly.
+- **Synthetic release studies**: All public examples use invented, synthetic, nonclinical data with reproducible generation scripts. They demonstrate composition, editability, and QA behavior rather than empirical research findings or cross-generator benchmark superiority.
+- **Verification boundaries**: Mapped source-retention checks verify that declared captions, caveats, units, table cells, and chart values survive into native PowerPoint objects. They do not verify real-world factual truth, and automated geometry checks never substitute for inspecting the rendered slides.
+- **Local distribution pilots**: The repository Codex plugin marketplace and the Slide Review MCP extension are self-published local pilots, not globally hosted services or officially curated store listings.
+
+## Feedback
+
+The most helpful issue reports include a concrete deck-quality miss: repeated layouts, crowded text, weak chart/table/figure choices, unreadable type, awkward whitespace, or a style mismatch. Open an issue with the [deck quality feedback template](.github/ISSUE_TEMPLATE/deck_quality_feedback.yml) and attach the prompt, preset, rendered image, or `outline.json` when possible.
 
 ## Releases
 
-- [`v0.14.0`](docs/releases/v0.14.0.md) - native ordered methods, readable scientific figures and sidebars, measured comparison fits, honest evidence fallbacks, and three eight-slide synthetic studies.
-- [`v0.13.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.13.0) - content-preserving builds, aligned action panels, clearer editorial spacing, optional original visual references, and verified render reuse.
-- [`v0.12.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.12.0) - readable variety, source-led design studies, and smaller iterations.
-- [`v0.11.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.11.0) — monochrome lab and journal systems, candidate-coherent v2 routing, semantic subtitle sizing, non-inventive table readouts, cleaner title stages, plugin parity checks, and a two-deck scientific proof.
-- [`v0.10.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.10.0) — lightweight Luna/Terra/Sol routing, a single public CLI, compact default workspaces, warning-aware preflight handling, content-aware title fitting, and lean plugin/npm packaging.
-- [`v0.9.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.9.0) — full-deck role-layout compiler, eight structural systems per role, explicit v1-to-v2 workspace migration, typed readiness actions, and a 64-slide editable proof gallery.
-- [`v0.8.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.8.0) — Codex plugin packaging, repo marketplace entry, synced plugin skill snapshot, and marketplace install docs.
-- [`v0.7.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.7.0) — optional first-class atom composition in the normal deck-start/design-contract/style-router workflow, plus README proof boards for renderer variants, style families, and Codex-native vs updated-skill comparison.
-- [`v0.6.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.6.0) — topic-aware atom router, stricter reproducible composition prompts, readable stats rendering, refreshed random-topic evidence gallery.
-- [`v0.5.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.5.0) — descriptor-only style corpus (~2,000 records), random-topic comparison gallery, design-catalog selector.
-- [`v0.2.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.2.0) — per-preset contact sheets, style-reference routing.
-- [`v0.1.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.1.0) — initial release with variant renderer + workspace mode.
+- [`v0.14.0`](docs/releases/v0.14.0.md): native ordered methods, readable scientific figures and measured sidebars, measured comparison fits, honest evidence fallbacks, local Slide Review MCP pilot, and three eight-slide synthetic studies.
+- [`v0.13.1`](docs/releases/v0.13.1.md): cleaner inline slide showcase, deterministic skills-only plugin export, and dark KPI footer contrast repair.
+- [`v0.13.0`](docs/releases/v0.13.0.md): content-preserving builds, mapped source-retention checks, aligned action panels, optional original visual references, and automatic verified render reuse.
+- [`v0.12.0`](docs/releases/v0.12.0.md): readable slide variety, optional intake and style auditions, field-level repair packets, and verified render caching.
+- [`v0.11.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.11.0): monochrome scientific and journal deck systems, semantic subtitle sizing, non-inventive table readouts, and plugin parity checks.
+- [`v0.10.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.10.0): single public `present.py` CLI, compact default workspaces, model-adaptive workflow profiles, and lean npm/plugin packaging.
+- [`v0.9.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.9.0): eight full-deck composition grammars, coordinate-free Deck IR, preserve-by-default reference patching, blinded benchmark protocol, and 64-slide editable gallery.
+- [`v0.8.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.8.0): Codex plugin packaging, repository marketplace manifest, and synced plugin snapshot.
+- [`v0.7.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.7.0): composable token-atlas style routing in the default workflow and proof comparison boards.
+- [`v0.6.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.6.0): topic-aware style atom routing, reproducible composition prompts, and readable stats rendering.
+- [`v0.5.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.5.0): descriptor-only style corpus (roughly 2,200 records) and random-topic comparison gallery.
+- [`v0.3.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.3.0): large public descriptor style corpus ingestion.
+- [`v0.2.0`](https://github.com/siril9/presentation-skill/releases/tag/v0.2.0): per-preset contact sheets and style-reference routing.
+- [`v0.1.6`](https://github.com/siril9/presentation-skill/releases/tag/v0.1.6): initial tagged release with pptxgenjs variant renderer, workspace mode, and QA gate.
 
-## Further reading
+## Further Reading
 
-- [`SKILL.md`](SKILL.md) — full agent contract and verification loop
-- [`DISCOVERY.md`](DISCOVERY.md) — share kit, trigger phrases, proof links, and adoption checklist
-- [`DESIGN.md`](DESIGN.md) — design philosophy and decisions
-- [`ROADMAP.md`](ROADMAP.md) — open work and direction
-- [`DEVELOPMENT.md`](DEVELOPMENT.md) — maintainer workflow
+- [`SKILL.md`](SKILL.md): canonical agent workflow contract and verification loop
+- [`DESIGN.md`](DESIGN.md): design philosophy, typography floors, and layout rules
+- [`ROADMAP.md`](ROADMAP.md): shipped capabilities and engineering direction
+- [`DISCOVERY.md`](DISCOVERY.md): cross-agent install guide, trigger cues, and release proof links
+- [`DEVELOPMENT.md`](DEVELOPMENT.md): maintainer paired-comparison and audit workflow
+- [`extensions/preview/README.md`](extensions/preview/README.md): local Slide Review MCP extension guide
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE). Third-party dependencies keep their own licenses; no proprietary slide assets are bundled.
-
----
-
-**Topics:** powerpoint, pptx, presentation, slide-deck, slides, deck-generator, presentation-generator, agent-skill, codex-skill, chatgpt-skill, openai-agents, pptxgenjs, python-pptx, deck-design, slide-qa, layout-validation, presentation-workspace, lab-report-deck, investor-deck, board-deck, scientific-figure-slides
+MIT. See [`LICENSE`](LICENSE). Third-party dependencies retain their own licenses; no proprietary slide assets or templates are bundled.

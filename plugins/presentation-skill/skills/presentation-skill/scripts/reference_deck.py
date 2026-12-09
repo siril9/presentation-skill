@@ -28,10 +28,29 @@ def _text_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _text_frame_text(text_frame: Any) -> str:
+    return "\n".join(paragraph.text for paragraph in text_frame.paragraphs).strip()
+
+
+def _text_frame_font_runs(text_frame: Any) -> list[dict[str, Any]]:
+    fonts: list[dict[str, Any]] = []
+    for paragraph in text_frame.paragraphs:
+        for run in paragraph.runs:
+            fonts.append(
+                {
+                    "name": run.font.name or "",
+                    "size": int(run.font.size or 0),
+                    "bold": run.font.bold,
+                    "italic": run.font.italic,
+                }
+            )
+    return fonts
+
+
 def _shape_text(shape: Any) -> str:
     if not getattr(shape, "has_text_frame", False):
         return ""
-    return "\n".join(paragraph.text for paragraph in shape.text_frame.paragraphs).strip()
+    return _text_frame_text(shape.text_frame)
 
 
 def _shape_kind(shape: Any) -> str:
@@ -74,20 +93,40 @@ def _style_record(shape: Any) -> dict[str, Any]:
     except (AttributeError, ValueError):
         record["line"] = ""
         record["line_width"] = 0
-    fonts: list[dict[str, Any]] = []
-    if getattr(shape, "has_text_frame", False):
-        for paragraph in shape.text_frame.paragraphs:
-            for run in paragraph.runs:
-                fonts.append(
-                    {
-                        "name": run.font.name or "",
-                        "size": int(run.font.size or 0),
-                        "bold": run.font.bold,
-                        "italic": run.font.italic,
-                    }
-                )
+    fonts: list[dict[str, Any]] = (
+        _text_frame_font_runs(shape.text_frame)
+        if getattr(shape, "has_text_frame", False)
+        else []
+    )
     record["font_runs"] = fonts
     return record
+
+
+def _table_record(shape: Any) -> dict[str, Any]:
+    table = shape.table
+    rows_count = len(table.rows)
+    cols_count = len(table.columns)
+    cells: list[dict[str, Any]] = []
+    for row_idx in range(rows_count):
+        for col_idx in range(cols_count):
+            cell = table.cell(row_idx, col_idx)
+            text = _text_frame_text(cell.text_frame)
+            font_runs = _text_frame_font_runs(cell.text_frame)
+            cells.append(
+                {
+                    "row": row_idx,
+                    "col": col_idx,
+                    "text": text,
+                    "text_sha256": _text_hash(text),
+                    "has_runs": bool(font_runs),
+                    "style_sha256": _json_hash({"font_runs": font_runs}),
+                }
+            )
+    return {
+        "rows": rows_count,
+        "cols": cols_count,
+        "cells": cells,
+    }
 
 
 def _alt_text(shape: Any) -> str:
@@ -109,7 +148,17 @@ def _iter_shapes(shapes: Any) -> Iterator[Any]:
             yield from _iter_shapes(shape.shapes)
 
 
-def _shape_record(shape: Any) -> dict[str, Any]:
+def _iter_indexed_shapes(shapes: Any) -> Iterator[tuple[str, Any]]:
+    seen: dict[int, int] = {}
+    for shape in _iter_shapes(shapes):
+        raw_id = int(shape.shape_id)
+        occurrence = seen.get(raw_id, 0) + 1
+        seen[raw_id] = occurrence
+        element_id = f"shape-{raw_id}" if occurrence == 1 else f"shape-{raw_id}#{occurrence}"
+        yield element_id, shape
+
+
+def _shape_record(shape: Any, *, element_id: str | None = None) -> dict[str, Any]:
     text = _shape_text(shape)
     geometry = {
         "x": int(shape.left),
@@ -119,12 +168,16 @@ def _shape_record(shape: Any) -> dict[str, Any]:
         "rotation": float(getattr(shape, "rotation", 0) or 0),
     }
     style = _style_record(shape)
-    return {
-        "element_id": f"shape-{shape.shape_id}",
+    record: dict[str, Any] = {
+        "element_id": element_id or f"shape-{shape.shape_id}",
         "shape_id": int(shape.shape_id),
         "name": str(getattr(shape, "name", "")),
         "object_kind": _shape_kind(shape),
-        "editable": bool(getattr(shape, "has_text_frame", False) or _shape_kind(shape) in {"image", "shape"}),
+        "editable": bool(
+            getattr(shape, "has_text_frame", False)
+            or getattr(shape, "has_table", False)
+            or _shape_kind(shape) in {"image", "shape"}
+        ),
         "geometry": geometry,
         "geometry_sha256": _json_hash(geometry),
         "style_sha256": _json_hash(style),
@@ -132,6 +185,9 @@ def _shape_record(shape: Any) -> dict[str, Any]:
         "text_sha256": _text_hash(text),
         "alt_text": _alt_text(shape),
     }
+    if getattr(shape, "has_table", False):
+        record["table"] = _table_record(shape)
+    return record
 
 
 def inspect_reference_deck(pptx_path: Path) -> dict[str, Any]:
@@ -141,7 +197,10 @@ def inspect_reference_deck(pptx_path: Path) -> dict[str, Any]:
     presentation = Presentation(str(pptx_path))
     slides: list[dict[str, Any]] = []
     for index, slide in enumerate(presentation.slides, start=1):
-        elements = [_shape_record(shape) for shape in _iter_shapes(slide.shapes)]
+        elements = [
+            _shape_record(shape, element_id=element_id)
+            for element_id, shape in _iter_indexed_shapes(slide.shapes)
+        ]
         slides.append(
             {
                 "slide_id": f"slide-{slide.slide_id}",
@@ -176,25 +235,40 @@ def _slide_by_id(presentation: Presentation, slide_id: str) -> Any:
 
 
 def _shape_by_id(slide: Any, element_id: str) -> Any:
-    for shape in _iter_shapes(slide.shapes):
-        if f"shape-{shape.shape_id}" == element_id:
+    for candidate_id, shape in _iter_indexed_shapes(slide.shapes):
+        if candidate_id == element_id:
             return shape
     raise KeyError(f"Unknown element_id {element_id} on slide-{slide.slide_id}")
 
 
-def _replace_text_preserving_runs(shape: Any, text: str) -> None:
-    if not getattr(shape, "has_text_frame", False):
-        raise ValueError(f"{shape.name} is not an editable text object")
-    paragraphs = list(shape.text_frame.paragraphs)
-    runs = [run for paragraph in paragraphs for run in paragraph.runs]
-    if runs:
-        runs[0].text = text
-        for run in runs[1:]:
-            run.text = ""
-        for paragraph in paragraphs[1:]:
-            paragraph.text = ""
-    else:
+def _replace_text_preserving_runs(target: Any, text: str) -> None:
+    if hasattr(target, "has_text_frame") and not getattr(target, "has_text_frame", False):
+        raise ValueError(f"{getattr(target, 'name', 'object')} is not an editable text object")
+    text_frame = getattr(target, "text_frame", None)
+    if text_frame is None:
+        raise ValueError(f"{getattr(target, 'name', 'object')} is not an editable text object")
+    paragraphs = list(text_frame.paragraphs)
+    if not paragraphs:
+        raise ValueError("Text frame has no paragraphs")
+    run_paragraphs = [paragraph for paragraph in paragraphs if paragraph.runs]
+    if not run_paragraphs:
         paragraphs[0].text = text
+        return
+    if len(run_paragraphs) == 1:
+        target_paragraph = run_paragraphs[0]
+        target_paragraph.runs[0].text = text
+        for run in target_paragraph.runs[1:]:
+            run.text = ""
+        return
+    lines = text.split("\n")
+    for idx, paragraph in enumerate(run_paragraphs):
+        if idx < len(run_paragraphs) - 1:
+            value = lines[idx] if idx < len(lines) else ""
+        else:
+            value = "\n".join(lines[idx:]) if idx < len(lines) else ""
+        paragraph.runs[0].text = value
+        for run in paragraph.runs[1:]:
+            run.text = ""
 
 
 def _load_patch_plan(path: Path) -> dict[str, Any]:
@@ -207,11 +281,15 @@ def _load_patch_plan(path: Path) -> dict[str, Any]:
 
 
 def _element_index(manifest: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
-    return {
-        (str(slide["slide_id"]), str(element["element_id"])): element
-        for slide in manifest.get("slides", [])
-        for element in slide.get("elements", [])
-    }
+    index: dict[tuple[str, str], dict[str, Any]] = {}
+    for slide in manifest.get("slides", []):
+        slide_id = str(slide["slide_id"])
+        for element in slide.get("elements", []):
+            key = (slide_id, str(element["element_id"]))
+            if key in index:
+                raise ValueError(f"Duplicate element_id in manifest: {key[0]}/{key[1]}")
+            index[key] = element
+    return index
 
 
 def patch_reference_deck(
@@ -231,13 +309,14 @@ def patch_reference_deck(
         raise ValueError("Patch plan source_manifest_sha256 does not match the reference deck")
     presentation = Presentation(str(input_path))
     touched: set[tuple[str, str]] = set()
+    touched_cells: set[tuple[str, str, int, int]] = set()
     operation_results: list[dict[str, Any]] = []
     source_index = _element_index(source_manifest)
     for index, operation in enumerate(plan["operations"]):
         if not isinstance(operation, dict):
             raise ValueError(f"operations[{index}] must be an object")
         action = str(operation.get("action") or "").strip()
-        if action not in {"replace_text", "set_alt_text"}:
+        if action not in {"replace_text", "set_alt_text", "replace_table_cell"}:
             raise ValueError(f"operations[{index}].action is not registered: {action!r}")
         slide_id = str(operation.get("slide_id") or "")
         element_id = str(operation.get("element_id") or "")
@@ -254,13 +333,47 @@ def patch_reference_deck(
             if expected_text != source["text_sha256"]:
                 raise ValueError(f"operations[{index}] text precondition failed")
             _replace_text_preserving_runs(shape, str(operation.get("text") or ""))
+            operation_results.append({"index": index, "action": action, "slide_id": slide_id, "element_id": element_id})
+        elif action == "replace_table_cell":
+            if not getattr(shape, "has_table", False) or "table" not in source:
+                raise ValueError(f"operations[{index}] target {element_id} is not an editable table")
+            row = operation.get("row")
+            col = operation.get("col")
+            if type(row) is not int or type(col) is not int:
+                raise ValueError(f"operations[{index}] row and col must be integers")
+            table_meta = source["table"]
+            if not (0 <= row < int(table_meta["rows"]) and 0 <= col < int(table_meta["cols"])):
+                raise ValueError(f"operations[{index}] cell ({row}, {col}) is out of bounds")
+            source_cell = next(
+                (c for c in table_meta["cells"] if c["row"] == row and c["col"] == col),
+                None,
+            )
+            if source_cell is None:
+                raise KeyError(f"operations[{index}] missing cell ({row}, {col}) in manifest")
+            expected_text = str(operation.get("expected_text_sha256") or "")
+            if not expected_text:
+                raise ValueError(f"operations[{index}].expected_text_sha256 is required")
+            if expected_text != source_cell["text_sha256"]:
+                raise ValueError(f"operations[{index}] table cell text precondition failed")
+            _replace_text_preserving_runs(shape.table.cell(row, col), str(operation.get("text") or ""))
+            touched_cells.add((slide_id, element_id, row, col))
+            operation_results.append(
+                {
+                    "index": index,
+                    "action": action,
+                    "slide_id": slide_id,
+                    "element_id": element_id,
+                    "row": row,
+                    "col": col,
+                }
+            )
         else:
             expected_alt = str(operation.get("expected_alt_text") or "")
             if expected_alt != str(source.get("alt_text") or ""):
                 raise ValueError(f"operations[{index}] alt-text precondition failed")
             _set_alt_text(shape, str(operation.get("alt_text") or ""))
+            operation_results.append({"index": index, "action": action, "slide_id": slide_id, "element_id": element_id})
         touched.add(key)
-        operation_results.append({"index": index, "action": action, "slide_id": slide_id, "element_id": element_id})
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     presentation.save(str(output_path))
@@ -279,6 +392,27 @@ def patch_reference_deck(
             preservation_failures.append(f"{key[0]}/{key[1]} style changed")
         if key not in touched and source["text_sha256"] != target["text_sha256"]:
             preservation_failures.append(f"{key[0]}/{key[1]} untouched text changed")
+        if "table" in source:
+            src_table = source["table"]
+            dst_table = target.get("table")
+            if not isinstance(dst_table, dict) or (
+                src_table["rows"],
+                src_table["cols"],
+            ) != (dst_table.get("rows"), dst_table.get("cols")):
+                preservation_failures.append(f"{key[0]}/{key[1]} table dimensions changed")
+            else:
+                dst_cells = {(c["row"], c["col"]): c for c in dst_table.get("cells", [])}
+                for src_cell in src_table["cells"]:
+                    coord = (src_cell["row"], src_cell["col"])
+                    dst_cell = dst_cells.get(coord)
+                    if dst_cell is None:
+                        preservation_failures.append(f"{key[0]}/{key[1]} cell {coord} missing")
+                        continue
+                    cell_key = (key[0], key[1], coord[0], coord[1])
+                    if cell_key not in touched_cells and src_cell["text_sha256"] != dst_cell["text_sha256"]:
+                        preservation_failures.append(f"{key[0]}/{key[1]} untouched cell {coord} text changed")
+                    if src_cell["has_runs"] and src_cell["style_sha256"] != dst_cell["style_sha256"]:
+                        preservation_failures.append(f"{key[0]}/{key[1]} cell {coord} style changed")
     return {
         "passed": not preservation_failures,
         "schema_version": PATCH_VERSION,
@@ -300,7 +434,7 @@ def main() -> int:
     inspect.add_argument("--output", required=True)
     patch = subparsers.add_parser("patch")
     patch.add_argument("--input", required=True)
-    patch.add_argument("--plan", required=True)
+    patch.add_argument("--plan", "--patch", dest="plan", required=True)
     patch.add_argument("--output", required=True)
     patch.add_argument("--report")
     args = parser.parse_args()

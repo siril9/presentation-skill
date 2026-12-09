@@ -1,7 +1,7 @@
 {
   "name": "presentation-skill",
   "version": "0.14.0",
-  "description": "Source-first PowerPoint/PPTX generation for Codex and ChatGPT agents.",
+  "description": "Source-first PowerPoint compiler, design-system router, and QA loop for coding agents",
   "author": {
     "name": "Sirilsengolraj",
     "url": "https://github.com/siril9"

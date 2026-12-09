@@ -35,11 +35,7 @@ PROFILE_ALIASES = {
     "gpt-5.6-luna": "fast",
 }
 
-PROFILE_HELP = (
-    "Workflow policy: auto, fast (luna), balanced (terra), quality-first (sol/astra); "
-    "full gpt-5.6-sol/terra/luna, gpt-6-astra/sol/luna and gpt-6.1-sol aliases accepted. For other models choose an "
-    "explicit workflow profile. Aliases are local defaults, not performance claims."
-)
+PROFILE_HELP = "Workflow policy: auto, fast, balanced, quality-first (legacy aliases accepted)."
 
 PROFILE_CONTRACTS: dict[str, dict[str, Any]] = {
     "quality-first": {
@@ -146,58 +142,58 @@ def resolve_profile(requested: str, user_prompt: str) -> tuple[str, str]:
 def minimal_payload_examples() -> dict[str, Any]:
     """Variant payloads only; merge into a slide with a valid role and title."""
     return {
-        "title": {"subtitle": "Synthetic illustration", "kicker": "DEMO"},
+        "title": {"subtitle": "Synthetic demo", "kicker": "DEMO"},
         "section": {"subtitle": "Options and next steps"},
         "stats": {"facts": [
-            {"value": "12", "label": "Sites", "detail": "Synthetic pilot"},
-            {"value": "8", "label": "Ready", "detail": "Synthetic subset"},
+            {"value": "12", "label": "Sites", "detail": "Pilot total"},
+            {"value": "8", "label": "Ready", "detail": "Pilot subset"},
         ]},
         "cards-2": {"cards": [
             {"title": "Scope", "body": "Start with two sites."},
-            {"title": "Gate", "body": "Review before expansion."},
+            {"title": "Gate", "body": "Review before scaling."},
         ]},
         "cards-3": {"cards": [
             {"title": "Scope", "body": "Start small."},
-            {"title": "Owner", "body": "Assign one lead."},
-            {"title": "Gate", "body": "Review results."},
+            {"title": "Owner", "body": "Assign lead."},
+            {"title": "Gate", "body": "Review data."},
         ]},
         "chart": {"chart": {"type": "bar", "categories": ["A", "B"],
-                             "series": [{"name": "Synthetic count", "values": [12, 8]}]}},
+                             "series": [{"name": "Count", "values": [12, 8]}]}},
         "table": {"table": {"headers": ["Source", "Basis"],
-                             "rows": [["S1", "Synthetic illustration"]]}},
+                             "rows": [["S1", "Synthetic demo"]]}},
         "comparison-2col": {"left": {"title": "Pilot", "bullets": ["Two sites"]},
-                            "right": {"title": "Expansion", "bullets": ["After review"]}},
+                            "right": {"title": "Scale", "bullets": ["After review"]}},
         "matrix": {"quadrants": [
             {"title": "Scope", "body": "Two sites."},
-            {"title": "Owner", "body": "Operations lead."},
-            {"title": "Gate", "body": "Review readiness."},
-            {"title": "Stop", "body": "Pause on missing evidence."},
+            {"title": "Owner", "body": "Ops lead."},
+            {"title": "Gate", "body": "Check readiness."},
+            {"title": "Stop", "body": "Pause if incomplete."},
         ]},
         "standard": {"bullets": [
-            "Scope: approve a two-site pilot.",
+            "Scope: approve two-site pilot.",
             "Owner: operations lead.",
-            "Next action: confirm readiness.",
-            "Gate: review before expansion.",
+            "Next: confirm readiness.",
+            "Gate: review before scaling.",
         ]},
         "timeline": {"milestones": [
-            {"label": "Week 1", "title": "Scope", "body": "Select sites."},
-            {"label": "Week 2", "title": "Pilot", "body": "Collect observations."},
-            {"label": "Week 3", "title": "Review", "body": "Decide next steps."},
+            {"label": "W1", "title": "Scope", "body": "Pick sites."},
+            {"label": "W2", "title": "Pilot", "body": "Log data."},
+            {"label": "W3", "title": "Review", "body": "Decide next."},
         ]},
         "flow": {"flow_steps": [
-            {"title": "Collect", "detail": "Keep raw observations."},
-            {"title": "Review", "detail": "Apply declared checks."},
-            {"title": "Release", "detail": "Retain the decision record."},
+            {"title": "Collect", "detail": "Keep raw data."},
+            {"title": "Review", "detail": "Run declared QA."},
+            {"title": "Release", "detail": "Log decision."},
         ]},
     }
 
 
 def compact_authoring_diagnostics() -> list[str]:
     return [
-        "Synthetic payloads: add type, role, variant, title and real sources.",
-        "role is structure; slide_intent is story. Layout hints are optional.",
-        "Numeric stats; chart/category lengths match; table/header widths match; four matrix quadrants.",
-        "Repair slide/rule/suggested_fix in source. Unresolved QA means not ready.",
+        "Payloads need type, role, variant, title, real sources.",
+        "role=structure, slide_intent=story; layout hints optional.",
+        "Numeric stats; aligned chart/table lengths; 4 quadrants.",
+        "Fix slide/rule/suggested_fix in source; unresolved QA blocks.",
     ]
 
 
@@ -215,8 +211,8 @@ def _requested_variants(user_prompt: str) -> list[str]:
 
 VISUAL_REFERENCE_CATALOG = Path(__file__).resolve().parents[1] / "references" / "visual_reference_catalog.json"
 VISUAL_REFERENCE_POLICY = {
-    "catalog": str(VISUAL_REFERENCE_CATALOG.with_suffix(".md")),
-    "use": "Optional: inspect up to three useful local exemplars, no extra model call. Borrow composition, not synthetic facts or a sequence; keep one coherent base.",
+    "catalog": "references/visual_reference_catalog.md",
+    "use": "Optional: inspect up to 3 local exemplars for composition only; keep one coherent base.",
 }
 
 

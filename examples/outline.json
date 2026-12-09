@@ -1,4 +1,5 @@
 {
+  "title": "Libraries as Climate Refuges",
   "deck_style": {
     "style_preset": "executive-clinical",
     "composition_grammar": "clinical-care-pathway",
@@ -39,7 +40,8 @@
           ["Power", "Charging for phones and medical devices."],
           ["Clean Air", "MERV-13 filtration on wildfire smoke days."]
         ]
-      }
+      },
+      "sources": ["Illustrative civic heat-action example"]
     },
     {
       "type": "content",
@@ -93,13 +95,14 @@
       "table": {
         "headers": ["Day-Of Scramble", "Pre-Positioned"],
         "rows": [
-          ["Staff find out via the news.", "Heads-up at the 48-hour forecast."],
-          ["No filtered air for smoke days.", "Filtration installed and tested."],
-          ["Residents wander between buildings.", "Refuge map published before the heat."],
-          ["First-aid kits checked the morning of.", "Staff already trained, supplies staged."]
+          ["Staff learn from the news.", "Alerted at 48-hour forecast."],
+          ["No filtered air for smoke.", "Filtration tested in advance."],
+          ["Residents search for shelter.", "Refuge map published early."],
+          ["Supplies checked day-of.", "Staff trained; kits staged."]
         ]
       },
-      "interpretation": "Pre-positioning is a procurement question solved months early, not a crisis decision."
+      "interpretation": "Pre-positioning is a procurement question solved months early, not a crisis decision.",
+      "sources": ["Illustrative civic heat-action example"]
     },
     {
       "type": "section",

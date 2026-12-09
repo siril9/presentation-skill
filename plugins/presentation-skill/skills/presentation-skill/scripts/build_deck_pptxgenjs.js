@@ -44,7 +44,6 @@ function configureNodePath() {
     process.env.PPTX_NODE_MODULES || '',
     path.resolve(__dirname, '..', 'node_modules'),
     path.resolve(process.cwd(), 'node_modules'),
-    path.resolve(os.homedir(), 'codex', 'CascadeProjects', 'pptx_ab_comparison', 'node_modules'),
   ].filter(Boolean);
   let changed = false;
   for (const candidate of candidates) {
