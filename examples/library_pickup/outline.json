@@ -1,0 +1,148 @@
+{
+  "title": "Friday evening library pickup pilot",
+  "deck_style": {
+    "style_preset": "warm-terracotta",
+    "composition_grammar": "policy-public-docket",
+    "font_pair": "editorial_serif_v1",
+    "style_seed": "friday-evening-library-pickup",
+    "header_mode": "lab-clean",
+    "header_variant": "plain",
+    "footer_mode": "source-line",
+    "footer_source_label": "Source",
+    "footer_page_numbers": true,
+    "readability_contract": {
+      "min_title_pt": 28,
+      "min_body_pt": 16,
+      "min_support_pt": 13,
+      "min_caption_pt": 9,
+      "min_footer_pt": 9,
+      "min_metadata_pt": 9,
+      "max_title_lines": 2
+    }
+  },
+  "slides": [
+    {
+      "slide_id": "recommendation",
+      "type": "title",
+      "role": "title",
+      "variant": "title",
+      "slide_intent": "decision",
+      "kicker": "FRIDAY EVENING PICKUP PILOT",
+      "title": "Extend the pilot\nat Central only",
+      "subtitle": "Test whether Friday evening pickup reaches patrons who need the extra hours.",
+      "notes": "Recommendation to the library director. Central recorded more pickup events during the same staffed hours as East. Prioritize a short follow-up at Central to learn whether the added hours improve access and what they cost."
+    },
+    {
+      "slide_id": "pickup-results",
+      "type": "content",
+      "role": "chart",
+      "variant": "chart",
+      "slide_intent": "evidence",
+      "title": "Central logged more pickups",
+      "subtitle": "Four pilot Fridays with 12 staffed hours at each branch",
+      "chart": {
+        "type": "bar",
+        "categories": [
+          "East",
+          "Central"
+        ],
+        "series": [
+          {
+            "name": "Logged pickups",
+            "values": [
+              18,
+              48
+            ]
+          }
+        ],
+        "options": {
+          "barDir": "bar",
+          "barGapWidthPct": 52,
+          "valAxisMinVal": 0,
+          "valAxisMaxVal": 60,
+          "valAxisMajorUnit": 20,
+          "valAxisTitle": "Logged pickups",
+          "catAxisLabelFontSize": 16,
+          "valAxisLabelFontSize": 13,
+          "dataLabelFontSize": 20,
+          "showLegend": false,
+          "showValue": true,
+          "chartColors": [
+            "575E66",
+            "A63213"
+          ]
+        },
+        "alt_text": "Across four Fridays, Central logged 48 pickups and East logged 18. Each branch staffed 12 hours. That is 4.0 pickups per staffed hour at Central and 1.5 at East."
+      },
+      "facts": [
+        {
+          "value": "4.0",
+          "label": "Central",
+          "detail": "pickups per staffed hour"
+        },
+        {
+          "value": "1.5",
+          "label": "East",
+          "detail": "pickups per staffed hour"
+        }
+      ],
+      "sources": [
+        "Pilot desk log and staffed hours, supplied in the brief"
+      ],
+      "notes": "Central logged 48 pickups in 12 staffed hours (4.0 per staffed hour). East logged 18 pickups in 12 staffed hours (1.5 per staffed hour). These figures describe four pilot Fridays.",
+      "chart_treatment": "facts-below"
+    },
+    {
+      "slide_id": "evidence-limits",
+      "type": "content",
+      "role": "comparison",
+      "variant": "comparison-2col",
+      "slide_intent": "message",
+      "title": "One patron could make several pickups",
+      "sources": [
+        "Pilot desk log scope, supplied in the brief"
+      ],
+      "notes": "A higher logged pickup rate establishes greater measured pickup activity in the pilot window. It leaves the number of individuals served, whether Friday evenings reached patrons who could not use usual hours, and the additional staffing costs open.",
+      "left": {
+        "title": "What the log measured",
+        "body": "Pickup events by branch across four pilot Fridays."
+      },
+      "right": {
+        "title": "What remains unknown",
+        "body": [
+          "How many unique patrons used the service",
+          "How much the added hours cost",
+          "How pickups compared with usual hours"
+        ]
+      }
+    },
+    {
+      "slide_id": "next-decision",
+      "type": "content",
+      "role": "decision",
+      "variant": "matrix",
+      "slide_intent": "decision",
+      "title": "Set the review date at approval",
+      "notes": "These are proposed actions. When approving Central’s extension, set a review date. Use comparable usual-hours pickup records and ask patrons whether they could have collected during usual hours to interpret possible changes in access.",
+      "summary_callout": "Continue only if added access justifies the staffing cost.",
+      "quadrants": [
+        {
+          "title": "Scope",
+          "body": "Extend Friday evening pickup at Central briefly. Let East’s pilot end."
+        },
+        {
+          "title": "Reach",
+          "body": "Count unique patrons."
+        },
+        {
+          "title": "Cost",
+          "body": "Track added staffing cost."
+        },
+        {
+          "title": "Access",
+          "body": "Compare pickups with usual hours. Ask patrons if they could have picked up then."
+        }
+      ]
+    }
+  ]
+}

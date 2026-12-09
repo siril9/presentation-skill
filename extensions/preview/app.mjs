@@ -10,7 +10,22 @@ const TOOLS = {
   audition: "presentation_audition",
   preview: "presentation_preview",
 };
-const PRESETS = ["lab-report", "editorial-minimal", "warm-terracotta"];
+const ALL_PRESETS = [
+  "lab-report",
+  "editorial-minimal",
+  "warm-terracotta",
+  "executive-clinical",
+  "arctic-minimal",
+  "bold-startup-narrative",
+  "charcoal-safety",
+  "data-heavy-boardroom",
+  "forest-research",
+  "lavender-ops",
+  "midnight-neon",
+  "paper-journal",
+  "sunset-investor",
+];
+const DEFAULT_PRESETS = ["lab-report", "editorial-minimal", "warm-terracotta"];
 const imageTypes = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -89,6 +104,8 @@ function setup() {
   let comparisonEpoch = 0;
   let hasInitialResult = false;
   let hasInteracted = false;
+  let selectedPresets = [...DEFAULT_PRESETS];
+  let auditionState = null;
   const images = new Map();
   const pendingImages = new Map();
 
@@ -139,10 +156,30 @@ function setup() {
   const comparison = document.createElement("section");
   comparison.className = "comparison";
   comparison.hidden = true;
-  const comparisonHeading = text("h2", "panel-heading", "Representative cover comparison");
+  const comparisonHeading = text("h2", "panel-heading", "Style comparison");
+  const comparisonControls = document.createElement("div");
+  comparisonControls.className = "comparison-controls";
+  const presetSelects = [0, 1, 2].map((slot) => {
+    const select = document.createElement("select");
+    select.className = "preset-select";
+    select.setAttribute("aria-label", `Candidate style ${slot + 1}`);
+    for (const preset of ALL_PRESETS) select.add(new Option(preset, preset));
+    select.value = selectedPresets[slot];
+    select.addEventListener("change", () => {
+      selectedPresets[slot] = select.value;
+    });
+    return select;
+  });
+  const runAuditionButton = button("Run comparison", GitCompareArrows, "style-choice");
+  runAuditionButton.append(text("span", "", "Run comparison"));
+  const auditionSlideSelect = document.createElement("select");
+  auditionSlideSelect.className = "preset-select";
+  auditionSlideSelect.setAttribute("aria-label", "Comparison slide");
+  auditionSlideSelect.hidden = true;
+  comparisonControls.append(...presetSelects, runAuditionButton, auditionSlideSelect);
   const comparisonGrid = document.createElement("div");
   comparisonGrid.className = "comparison-grid";
-  comparison.append(comparisonHeading, comparisonGrid);
+  comparison.append(comparisonHeading, comparisonControls, comparisonGrid);
   const revisionForm = document.createElement("form");
   revisionForm.className = "revision-form";
   const request = document.createElement("textarea");
@@ -171,6 +208,9 @@ function setup() {
     refresh.disabled = value || !deck || !serverTools;
     build.disabled = value || !deck || !serverTools;
     compare.disabled = value || !deck || !selectedId || !serverTools;
+    runAuditionButton.disabled = value || !deck || !selectedId || !serverTools;
+    for (const select of presetSelects) select.disabled = value || !deck || !serverTools;
+    auditionSlideSelect.disabled = value || !deck || !serverTools;
     send.disabled = value || !deck || !selectedId || !messages;
     deckSelect.disabled = value || !serverTools;
     navigator.querySelectorAll("button").forEach((item) => { item.disabled = value; });
@@ -212,7 +252,8 @@ function setup() {
     const qa = isObject(deck?.qa) ? deck.qa : {};
     const state = string(qa.state, "Unknown QA");
     const visual = string(qa.visual_review, "not reviewed");
-    return `QA: ${state} | Visual review: ${visual}`;
+    const summary = string(qa.summary);
+    return `QA: ${state} | Visual review: ${visual}${summary ? ` | ${summary}` : ""}`;
   }
 
   function syncModelContext() {
@@ -391,6 +432,8 @@ function setup() {
     if (Array.isArray(data.decks)) catalog = data.decks;
     selectedId = data.slides.some((slide) => slide?.slide_id === priorId) ? priorId : data.slides[0]?.slide_id || null;
     selectedIssue = null;
+    auditionState = null;
+    auditionSlideSelect.hidden = true;
     const image = imageFromResult(result);
     if (image && selectedId) images.set(`${deck.deck_id}:${label(deck.revision)}:${selectedId}`, image);
     comparison.hidden = true;
@@ -466,55 +509,92 @@ function setup() {
     if (data?.deck_id && data.deck_id !== deck?.deck_id) return [];
     if (data?.revision && data.revision !== deck?.revision) return [];
     if (data?.slide_id && data.slide_id !== selectedId) return [];
-    return values.filter((item) => PRESETS.includes(item?.preset)).slice(0, 3);
+    return values.filter((item) => ALL_PRESETS.includes(item?.preset)).slice(0, 3);
+  }
+
+  function uniqueSelectedPresets() {
+    const chosen = [...new Set(selectedPresets.filter((item) => ALL_PRESETS.includes(item)))];
+    for (const fallback of DEFAULT_PRESETS) {
+      if (chosen.length >= 2) break;
+      if (!chosen.includes(fallback)) chosen.push(fallback);
+    }
+    return chosen.slice(0, 3);
+  }
+
+  async function renderComparisonSlide(targetSlideId, slideCaption, epoch, anchor) {
+    if (!auditionState || !deck) return;
+    const { entries } = auditionState;
+    const previews = await Promise.all(entries.map(async (entry) => {
+      if (!entry.preview_uri) return null;
+      try {
+        const result = await app.callServerTool({
+          name: TOOLS.preview,
+          arguments: {
+            deck_id: deck.deck_id,
+            revision: deck.revision,
+            slide_id: targetSlideId || entry.preview_slide_id,
+            preset: entry.preset,
+          },
+        });
+        return result?.isError ? null : imageFromResult(result);
+      } catch { return null; }
+    }));
+    if (epoch !== comparisonEpoch || anchor !== `${deck.deck_id}:${label(deck.revision)}:${selectedId}`) return;
+    comparisonGrid.replaceChildren();
+    entries.forEach((entry, index) => {
+      const card = document.createElement("figure");
+      const frame = document.createElement("div");
+      frame.className = "comparison-frame";
+      const source = previews[index];
+      if (source) {
+        const img = document.createElement("img");
+        img.src = source;
+        img.alt = `${entry.preset} ${slideCaption} preview`;
+        frame.append(img);
+      } else frame.append(text("span", "", "Preview unavailable"));
+      card.append(frame, text("figcaption", "", `${entry.preset} | ${slideCaption}`));
+      const choose = button("Select style", Check, "style-choice");
+      choose.append(text("span", "", "Select style"));
+      choose.addEventListener("click", () => {
+        request.value = `Use ${entry.preset} as the coherent deck style, keeping the content and evidence unchanged.`;
+        request.focus();
+      });
+      card.append(choose);
+      comparisonGrid.append(card);
+    });
+    comparison.hidden = comparisonGrid.childElementCount === 0;
   }
 
   async function audition() {
     if (!deck || !selectedId || busy) return;
+    const presets = uniqueSelectedPresets();
     const epoch = ++comparisonEpoch;
     const anchor = `${deck.deck_id}:${label(deck.revision)}:${selectedId}`;
     setBusy(true);
     setStatus("Comparing styles...", "pending");
     try {
       const { data } = await tool(TOOLS.audition, {
-        deck_id: deck.deck_id, revision: deck.revision, presets: PRESETS,
+        deck_id: deck.deck_id, revision: deck.revision, presets,
       });
       if (epoch !== comparisonEpoch || anchor !== `${deck.deck_id}:${label(deck.revision)}:${selectedId}`) return;
       const entries = comparisonEntries(data);
-      const previews = await Promise.all(entries.map(async (entry) => {
-        if (!entry.preview_uri) return null;
-        try {
-          const result = await app.callServerTool({ name: TOOLS.preview, arguments: {
-            deck_id: deck.deck_id, revision: deck.revision, slide_id: entry.preview_slide_id, preset: entry.preset,
-          } });
-          return result?.isError ? null : imageFromResult(result);
-        } catch { return null; }
-      }));
-      if (epoch !== comparisonEpoch || anchor !== `${deck.deck_id}:${label(deck.revision)}:${selectedId}`) return;
-      comparisonGrid.replaceChildren();
-      entries.forEach((entry, index) => {
-        const card = document.createElement("figure");
-        const frame = document.createElement("div");
-        frame.className = "comparison-frame";
-        const source = previews[index];
-        if (source) {
-          const img = document.createElement("img");
-          img.src = source;
-          img.alt = `${entry.preset} representative cover preview`;
-          frame.append(img);
-        } else frame.append(text("span", "", "Preview unavailable"));
-        card.append(frame, text("figcaption", "", `${entry.preset} | Cover`));
-        const choose = button("Select style", Check, "style-choice");
-        choose.append(text("span", "", "Select style"));
-        choose.addEventListener("click", () => {
-          request.value = `Use ${entry.preset} as the coherent deck style, keeping the content and evidence unchanged.`;
-          request.focus();
-        });
-        card.append(choose);
-        comparisonGrid.append(card);
-      });
-      comparison.hidden = comparisonGrid.childElementCount === 0;
-      setStatus(comparison.hidden ? "No comparable previews returned." : "Cover comparisons rendered; visual review pending.", "qa");
+      const indices = Array.isArray(data.source_slide_indices) ? data.source_slide_indices : [];
+      const slideOptions = indices.map((idx) => {
+        const slideObj = deck.slides[idx];
+        const slideIdVal = slideObj?.slide_id || data.source_slide_ids?.[indices.indexOf(idx)];
+        const labelText = idx === 0
+          ? `Slide 1: Cover`
+          : `Slide ${idx + 1}: ${string(slideObj?.title, slideIdVal || "Slide")}`;
+        return { slideId: slideIdVal, caption: idx === 0 ? "Cover" : `Slide ${idx + 1}`, label: labelText };
+      }).filter((item) => Boolean(item.slideId));
+      auditionState = { entries, slideOptions };
+      auditionSlideSelect.replaceChildren();
+      for (const opt of slideOptions) auditionSlideSelect.add(new Option(opt.label, opt.slideId));
+      auditionSlideSelect.hidden = slideOptions.length <= 1;
+      const initial = slideOptions[0] || { slideId: entries[0]?.preview_slide_id, caption: "Cover" };
+      if (initial.slideId) auditionSlideSelect.value = initial.slideId;
+      await renderComparisonSlide(initial.slideId, initial.caption, epoch, anchor);
+      setStatus(comparison.hidden ? "No comparable previews returned." : "Style comparisons rendered; visual review pending.", "qa");
     } catch (error) {
       if (epoch === comparisonEpoch) setStatus(error.message, "error");
     } finally {
@@ -531,6 +611,24 @@ function setup() {
   refresh.addEventListener("click", () => deck && openDeck(deck.deck_id));
   build.addEventListener("click", buildDeck);
   compare.addEventListener("click", audition);
+  runAuditionButton.addEventListener("click", audition);
+  auditionSlideSelect.addEventListener("change", async () => {
+    if (!deck || !selectedId || !auditionState || busy) return;
+    const chosen = auditionState.slideOptions.find((item) => item.slideId === auditionSlideSelect.value);
+    if (!chosen) return;
+    const epoch = ++comparisonEpoch;
+    const anchor = `${deck.deck_id}:${label(deck.revision)}:${selectedId}`;
+    setBusy(true);
+    setStatus(`Loading ${chosen.caption} comparison...`, "pending");
+    try {
+      await renderComparisonSlide(chosen.slideId, chosen.caption, epoch, anchor);
+      setStatus(`${chosen.caption} comparison rendered; visual review pending.`, "qa");
+    } catch (error) {
+      if (epoch === comparisonEpoch) setStatus(error.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  });
   revisionForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const userRequest = request.value.trim();

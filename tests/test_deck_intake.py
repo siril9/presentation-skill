@@ -18,6 +18,23 @@ from model_adaptive_workflow import write_agent_brief
 
 
 class DeckIntakeTests(unittest.TestCase):
+    def test_brief_length_and_current_model_can_vary_independently(self):
+        route = route_composition_grammars(topic="Ceramics", user_prompt="Five slides for artists")
+        self.assertEqual(quick_deck_agent_brief(route, slide_count=5)["agent_profile"], "balanced")
+        for alias, expected in (("gpt-6.2-astra", "quality-first"), ("gpt-6.2-sol", "quality-first"),
+                                ("gpt-6.1-terra", "balanced")):
+            self.assertEqual(quick_deck_agent_brief(route, slide_count=5, agent_profile=alias)["agent_profile"], expected)
+
+    def test_no_domain_signal_uses_general_composition(self):
+        generic = route_composition_grammars(topic="Pottery", user_prompt="Make four slides.")
+        self.assertEqual(generic["primary"]["grammar_id"], "editorial-spread")
+        clinical = route_composition_grammars(topic="Patient care pathway", user_prompt="Show treatment options.")
+        self.assertEqual(clinical["primary"]["grammar_id"], "clinical-care-pathway")
+        request = "Help the library director decide whether to extend Friday evenings using the supplied desk log."
+        decision = route_composition_grammars(topic="Friday evenings", user_prompt=request)
+        self.assertEqual(decision["primary"]["grammar_id"], "consulting-answer-pyramid")
+        self.assertIn("audience", build_deck_intake(request)["answered"])
+
     def test_simple_request_proceeds_without_routine_questions(self):
         result = build_deck_intake("Explain how rainbows form")
         self.assertEqual(result["action"], "proceed_with_assumptions")

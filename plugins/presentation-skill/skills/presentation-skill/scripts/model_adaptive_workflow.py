@@ -19,8 +19,10 @@ PROFILE_ALIASES = {
     "frontier": "quality-first",
     "astra": "quality-first",
     "gpt-6-astra": "quality-first",
+    "gpt-6.2-astra": "quality-first",
     "sol": "quality-first",
     "gpt-6.1-sol": "quality-first",
+    "gpt-6.2-sol": "quality-first",
     "gpt-6-sol": "quality-first",
     "gpt-5.6-sol": "quality-first",
     "pro": "quality-first",
@@ -28,6 +30,7 @@ PROFILE_ALIASES = {
     "standard": "balanced",
     "terra": "balanced",
     "gpt-5.6-terra": "balanced",
+    "gpt-6.1-terra": "balanced",
     "fast": "fast",
     "draft": "fast",
     "luna": "fast",
@@ -35,11 +38,7 @@ PROFILE_ALIASES = {
     "gpt-5.6-luna": "fast",
 }
 
-PROFILE_HELP = (
-    "Workflow policy: auto, fast (luna), balanced (terra), quality-first (sol/astra); "
-    "full gpt-5.6-sol/terra/luna, gpt-6-astra/sol/luna and gpt-6.1-sol aliases accepted. For other models choose an "
-    "explicit workflow profile. Aliases are local defaults, not performance claims."
-)
+PROFILE_HELP = "Workflow policy: auto, fast, balanced, quality-first (legacy aliases accepted)."
 
 PROFILE_CONTRACTS: dict[str, dict[str, Any]] = {
     "quality-first": {
@@ -101,8 +100,7 @@ HIGH_STAKES_RE = re.compile(
     re.IGNORECASE,
 )
 FAST_RE = re.compile(
-    r"\b(quick|fast|rough|draft|working deck|internal draft|three slides|3 slides|"
-    r"four slides|4 slides|five slides|5 slides)\b",
+    r"\b(quick|fast|rough|draft|working deck)\b",
     re.IGNORECASE,
 )
 
@@ -118,6 +116,66 @@ CONTENT_SHAPE_HINTS = (
     (re.compile(r"\b(stats?|metrics?)\b", re.IGNORECASE), "stats"),
     (re.compile(r"\b(lab results?|run results?|assay results?)\b", re.IGNORECASE), "lab-run-results"),
 )
+
+EXHIBIT_GUIDANCE = (
+    "Inspect prose and data. Chart a pattern readers need to see quickly, or use a compact table for exact lookup.",
+    "Use a sourced example with its meaning, a contrast on shared criteria, a documented sequence, or a concise synthesis.",
+    "Vary composition with the reading task. Group disconnected objects or enlarge the main exhibit before adding content to an empty rail.",
+)
+POSSIBLE_COMPARISON = "The request includes a possible numeric comparison. Confirm comparability, then choose the exhibit that suits the audience."
+
+_VALUE = r"[+−-]?\d+(?:,\d{3})*(?:\.\d+)?\b"
+_UNIT = r"%|°[CF]|[a-z][a-z-]+\b"
+_FORMAT_UNITS = {
+    "aspect", "bullets", "cards", "characters", "chart", "charts", "columns", "deck", "decks",
+    "examples", "figure", "figures", "font", "images", "layouts", "lines", "options", "pages",
+    "panels", "pixels", "points", "pt", "px", "rows", "sections", "slide", "slides", "table",
+    "tables", "variants", "words",
+}
+_VALUE_QUALIFIERS = set("at across after and before by during for from in on over per to while with within".split())
+_COMPARABLE_UNITS = re.compile(
+    rf"(?<![\w./:]){_VALUE}\s*(?P<unit>{_UNIT})"
+    rf"(?:\s+(?:vs\.?|versus|to|compared (?:with|to))\s+|\s*[;,]\s*)"
+    rf"(?:[a-z][\w -]{{0,24}}?\s*[:=]?\s+)?{_VALUE}\s*(?P=unit)(?![\w-])",
+    re.IGNORECASE,
+)
+_REPORTED_VALUES = re.compile(
+    r"\b(?P<verb>logged|reported|recorded|measured|counted|observed|registered|averaged|completed|received|served|was|were)\s+"
+    rf"(?P<currency>[$€£]?)[ \t]*{_VALUE}(?![\w:/-]|\.\d)[ \t]*(?P<unit>{_UNIT})?"
+    r"[^;.!?\n]{0,100}?(?:\band\b|[,;])\s+[a-z][\w -]{0,35}?\s+"
+    rf"(?P=verb)\s+(?P=currency)\s*{_VALUE}(?![\w:/-]|\.\d)[ \t]*(?P<second_unit>{_UNIT})?",
+    re.IGNORECASE,
+)
+_LABELLED_VALUES = re.compile(
+    rf"(?:^|[|;\n]|(?<=[.!?])[ \t]+)[ \t]*(?P<label>[a-z][\w -]{{0,35}}?)\s*[:=][ \t]*(?P<currency>[$€£]?)\s*{_VALUE}"
+    rf"[ \t]*(?P<unit>{_UNIT})?[ \t]*(?=[;|\n]|$)",
+    re.IGNORECASE,
+)
+
+
+def source_content_shapes(source_text: str) -> list[str]:
+    """Suggest exhibits for recognizable numeric comparisons without extracting or computing data."""
+    if any(match.group("unit").lower() not in _FORMAT_UNITS for match in _COMPARABLE_UNITS.finditer(source_text)):
+        return ["chart", "table"]
+    for match in _REPORTED_VALUES.finditer(source_text):
+        first, second = ((match.group(key) or "").lower() for key in ("unit", "second_unit"))
+        if {first, second} & _FORMAT_UNITS:
+            continue
+        known_units = {first, second} - _VALUE_QUALIFIERS - {""}
+        is_copula = match.group("verb").lower() in {"was", "were"}
+        if len(known_units) < 2 and (known_units or not is_copula):
+            return ["chart", "table"]
+    labels_by_unit: dict[tuple[str, str], set[str]] = {}
+    for match in _LABELLED_VALUES.finditer(source_text):
+        label, unit = ((match.group(key) or "").lower().strip() for key in ("label", "unit"))
+        label_words = set(re.findall(r"[a-z]+", label))
+        if label_words & _FORMAT_UNITS or unit in _FORMAT_UNITS:
+            continue
+        labels = labels_by_unit.setdefault((match.group("currency"), unit), set())
+        labels.add(label)
+        if len(labels) > 1:
+            return ["chart", "table"]
+    return []
 
 
 def normalize_profile(value: str) -> str:
@@ -146,58 +204,58 @@ def resolve_profile(requested: str, user_prompt: str) -> tuple[str, str]:
 def minimal_payload_examples() -> dict[str, Any]:
     """Variant payloads only; merge into a slide with a valid role and title."""
     return {
-        "title": {"subtitle": "Synthetic illustration", "kicker": "DEMO"},
+        "title": {"subtitle": "Synthetic demo", "kicker": "DEMO"},
         "section": {"subtitle": "Options and next steps"},
         "stats": {"facts": [
-            {"value": "12", "label": "Sites", "detail": "Synthetic pilot"},
-            {"value": "8", "label": "Ready", "detail": "Synthetic subset"},
+            {"value": "12", "label": "Sites", "detail": "Pilot total"},
+            {"value": "8", "label": "Ready", "detail": "Pilot subset"},
         ]},
         "cards-2": {"cards": [
             {"title": "Scope", "body": "Start with two sites."},
-            {"title": "Gate", "body": "Review before expansion."},
+            {"title": "Gate", "body": "Review before scaling."},
         ]},
         "cards-3": {"cards": [
             {"title": "Scope", "body": "Start small."},
-            {"title": "Owner", "body": "Assign one lead."},
-            {"title": "Gate", "body": "Review results."},
+            {"title": "Owner", "body": "Assign lead."},
+            {"title": "Gate", "body": "Review data."},
         ]},
         "chart": {"chart": {"type": "bar", "categories": ["A", "B"],
-                             "series": [{"name": "Synthetic count", "values": [12, 8]}]}},
+                             "series": [{"name": "Count", "values": [12, 8]}]}},
         "table": {"table": {"headers": ["Source", "Basis"],
-                             "rows": [["S1", "Synthetic illustration"]]}},
+                             "rows": [["S1", "Synthetic demo"]]}},
         "comparison-2col": {"left": {"title": "Pilot", "bullets": ["Two sites"]},
-                            "right": {"title": "Expansion", "bullets": ["After review"]}},
+                            "right": {"title": "Scale", "bullets": ["After review"]}},
         "matrix": {"quadrants": [
             {"title": "Scope", "body": "Two sites."},
-            {"title": "Owner", "body": "Operations lead."},
-            {"title": "Gate", "body": "Review readiness."},
-            {"title": "Stop", "body": "Pause on missing evidence."},
+            {"title": "Owner", "body": "Ops lead."},
+            {"title": "Gate", "body": "Check readiness."},
+            {"title": "Stop", "body": "Pause if incomplete."},
         ]},
         "standard": {"bullets": [
-            "Scope: approve a two-site pilot.",
+            "Scope: approve two-site pilot.",
             "Owner: operations lead.",
-            "Next action: confirm readiness.",
-            "Gate: review before expansion.",
+            "Next: confirm readiness.",
+            "Gate: review before scaling.",
         ]},
         "timeline": {"milestones": [
-            {"label": "Week 1", "title": "Scope", "body": "Select sites."},
-            {"label": "Week 2", "title": "Pilot", "body": "Collect observations."},
-            {"label": "Week 3", "title": "Review", "body": "Decide next steps."},
+            {"label": "W1", "title": "Scope", "body": "Pick sites."},
+            {"label": "W2", "title": "Pilot", "body": "Log data."},
+            {"label": "W3", "title": "Review", "body": "Decide next."},
         ]},
         "flow": {"flow_steps": [
-            {"title": "Collect", "detail": "Keep raw observations."},
-            {"title": "Review", "detail": "Apply declared checks."},
-            {"title": "Release", "detail": "Retain the decision record."},
+            {"title": "Collect", "detail": "Keep raw data."},
+            {"title": "Review", "detail": "Run declared QA."},
+            {"title": "Release", "detail": "Log decision."},
         ]},
     }
 
 
 def compact_authoring_diagnostics() -> list[str]:
     return [
-        "Synthetic payloads: add type, role, variant, title and real sources.",
-        "role is structure; slide_intent is story. Layout hints are optional.",
-        "Numeric stats; chart/category lengths match; table/header widths match; four matrix quadrants.",
-        "Repair slide/rule/suggested_fix in source. Unresolved QA means not ready.",
+        "Use type, role, variant and title. Add real sources for factual claims.",
+        "Use role for structure and slide_intent for the narrative job.",
+        "Numeric stats; aligned chart/table lengths; 4 quadrants.",
+        "Fix slide/rule/suggested_fix in source; unresolved QA blocks.",
     ]
 
 
@@ -215,8 +273,8 @@ def _requested_variants(user_prompt: str) -> list[str]:
 
 VISUAL_REFERENCE_CATALOG = Path(__file__).resolve().parents[1] / "references" / "visual_reference_catalog.json"
 VISUAL_REFERENCE_POLICY = {
-    "catalog": str(VISUAL_REFERENCE_CATALOG.with_suffix(".md")),
-    "use": "Optional: inspect up to three useful local exemplars, no extra model call. Borrow composition, not synthetic facts or a sequence; keep one coherent base.",
+    "catalog": "references/visual_reference_catalog.md",
+    "use": "Optional: inspect up to 3 local exemplars for composition only; keep one coherent base.",
 }
 
 
@@ -296,6 +354,7 @@ def _compact_routes(packet: dict[str, Any], *, user_prompt: str = "", candidate_
     execution_plan = _as_dict(atom.get("style_execution_plan"))
     treatment_plan = _as_dict(execution_plan.get("treatment_plan"))
     requested_variants = _requested_variants(user_prompt)
+    source_shapes = _as_list(grammar_route.get("source_content_shapes"))
     candidates = [primary_grammar, *[
         item for item in _as_list(grammar_route.get("alternatives")) if isinstance(item, dict)
     ]][:candidate_limit]
@@ -306,7 +365,7 @@ def _compact_routes(packet: dict[str, Any], *, user_prompt: str = "", candidate_
     ))
     visual_hints = select_visual_reference_hints(
         candidates, user_prompt=reference_prompt,
-        content_shapes=[*requested_variants, *_as_list(grammar_route.get("requested_variants"))],
+        content_shapes=[*source_shapes, *requested_variants, *_as_list(grammar_route.get("requested_variants"))],
     )
     preferred_variants = []
     for variant in [*_as_list(atom.get("preferred_variants")), *requested_variants]:
@@ -389,6 +448,8 @@ def build_agent_brief(
     profile, basis = resolve_profile(requested_profile, user_prompt)
     kickoff = _as_dict(packet.get("agent_kickoff_brief"))
     quality = _as_dict(kickoff.get("slide_quality_contract"))
+    intake = build_deck_intake(user_prompt, answers=intake_answers)
+    source_shapes = source_content_shapes("\n".join((user_prompt or "", intake["answered"].get("evidence", ""))))
     brief = {
         "brief_version": BRIEF_VERSION,
         "workspace": str(workspace.expanduser().resolve()),
@@ -405,12 +466,13 @@ def build_agent_brief(
             "local_actions": "Read and edit in-scope source files, run non-destructive builds and QA, and iterate without asking again.",
             "confirmation_required": "External writes, destructive actions, purchases, or material scope expansion.",
         },
-        "intake": build_deck_intake(user_prompt, answers=intake_answers),
+        "intake": intake,
         "routing": _compact_routes(
             packet, user_prompt=user_prompt,
             candidate_limit={"fast": 1, "balanced": 2, "quality-first": 3}[profile],
         ),
         "authoring_contract": {
+            "source_content_shapes": source_shapes,
             "source_of_truth": [
                 "outline.json",
                 "design_brief.json",
@@ -421,11 +483,10 @@ def build_agent_brief(
                 "data and figure scripts when present",
             ],
             "decide": [
-                "one primary visual grammar and bounded secondary influences",
-                "topic-specific slide sequence and composition rhythm",
-                "which claims need charts, tables, figures, or citations",
-                "which generated artifacts must stay editable and reproducible",
-                "evidence shape first: scientific-figure, image-sidebar, native chart/table or flow_steps; supported fallback layouts need not claim v2 slot execution",
+                "State what the audience needs to understand or decide. Lead with the strongest evidence and close with its supported implication.",
+                *EXHIBIT_GUIDANCE,
+                "Use figures for visual evidence and combine related material when a separate slide adds no distinct point.",
+                "Check critical values, units, denominators and limits against source. Keep generated artifacts editable and reproducible where supported.",
             ],
             "evidence_guardrails": [
                 "Do not invent factual values or citations when source data is missing.",
@@ -442,7 +503,7 @@ def build_agent_brief(
         "quality_contract": quality,
         "commands": _compact_commands(packet),
         "completion_rubric": [
-            "Every content slide has a clear visual or evidence anchor.",
+            "Every content slide has a clear focal point in its evidence or text.",
             "Slide compositions vary with the argument; the deck is not a repeated card or bullet template.",
             "Text is readable and no source/footer content intrudes into the body.",
             "Charts, tables, figures, and images have source or rebuild metadata when required.",
@@ -499,6 +560,12 @@ def render_agent_brief_markdown(brief: dict[str, Any]) -> str:
     lines.extend(["", "## Optional Intake", "", str(intake.get("policy") or "")])
     lines.extend(f"- {item['question']}" for item in _as_list(intake.get("questions")))
     lines.extend(f"- Assumption ({key}): {value}" for key, value in _as_dict(intake.get("assumptions")).items())
+    authoring = _as_dict(brief.get("authoring_contract"))
+    if authoring.get("decide"):
+        lines.extend(["", "## Authoring Decisions", ""])
+        if authoring.get("source_content_shapes"):
+            lines.append(f"- {POSSIBLE_COMPARISON}")
+        lines.extend(f"- {item}" for item in _as_list(authoring.get("decide")))
     lines.extend(["", "## Design Route", ""])
     atom = _as_dict(routing.get("atom_seed"))
     grammar = _as_dict(routing.get("composition_grammar"))
@@ -528,7 +595,6 @@ def render_agent_brief_markdown(brief: dict[str, Any]) -> str:
         lines.extend(["", "## Optional Visual References", "", str(policy.get("use") or "")])
         lines.append(f"[Uses, density, composition and provenance]({policy['catalog']})")
         lines.extend(f"- [{hint['id']}]({hint['path']}): {', '.join(hint['keywords'])}" for hint in hints)
-    authoring = _as_dict(brief.get("authoring_contract"))
     if authoring.get("minimal_payload_examples"):
         lines.extend(["", "## Payload Help", ""])
         lines.extend(f"- {item}" for item in authoring["diagnostics"])

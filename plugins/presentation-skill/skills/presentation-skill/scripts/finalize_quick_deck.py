@@ -111,7 +111,12 @@ def _load_json(path: Path) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def _completion_status(records: list[dict[str, Any]], qa_dir: Path) -> dict[str, Any]:
+def _completion_status(
+    records: list[dict[str, Any]],
+    qa_dir: Path,
+    *,
+    skip_render: bool = False,
+) -> dict[str, Any]:
     qa_path = qa_dir / "qa_report.json"
     qa = _load_json(qa_path) if any(r.get("stage") == "qa" for r in records) and qa_path.is_file() else {}
     qa_counts = {key: int(qa.get(key, 0) or 0) for key in QA_BLOCKING_KEYS}
@@ -119,13 +124,18 @@ def _completion_status(records: list[dict[str, Any]], qa_dir: Path) -> dict[str,
         (str(record.get("stage") or "") for record in records if not bool(record.get("accepted", False))),
         "",
     )
+    render_skipped = skip_render or qa.get("render_status") == "skipped"
     render_rc = qa.get("render_rc")
-    render_failed = render_rc is not None and int(render_rc or 0) != 0
+    render_failed = not render_skipped and render_rc is not None and int(render_rc or 0) != 0
     static_keys = tuple(key for key in QA_BLOCKING_KEYS if key not in {"visual_review_warning_count"})
     static_findings = sum(qa_counts[key] for key in static_keys)
     if not failed_stage:
         category = "passed"
-        next_action = "Inspect the rendered slides, repair any visual defects in source, and record the visual judgment before delivery."
+        next_action = (
+            "Static QA passed with slide rendering skipped. Rerun without --skip-render and inspect the rendered slides before final delivery."
+            if render_skipped else
+            "Inspect the rendered slides, repair any visual defects in source, and record the visual judgment before delivery."
+        )
     elif failed_stage == "preflight":
         category = "outline_preflight"
         next_action = "Fix the reported outline fields, then rerun the finalizer once."
@@ -149,7 +159,8 @@ def _completion_status(records: list[dict[str, Any]], qa_dir: Path) -> dict[str,
     return {
         "failure_category": category,
         "failed_stage": failed_stage,
-        "render_status": "deferred_source_fidelity" if qa.get("render_status") == "deferred_source_fidelity" else
+        "render_status": "skipped" if render_skipped and not qa.get("render_status") == "deferred_source_fidelity" else
+        "deferred_source_fidelity" if qa.get("render_status") == "deferred_source_fidelity" else
         "deferred_environment" if category == "render_environment" else (
             "passed" if qa and not render_failed else "not_completed"
         ),
@@ -255,9 +266,10 @@ def _write_receipt(
     style_resolution_basis: str,
     thresholds: tuple[float, float, float],
     records: list[dict[str, Any]],
+    skip_render: bool = False,
 ) -> dict[str, Any]:
     passed = bool(records) and all(bool(record.get("accepted", False)) for record in records)
-    completion = _completion_status(records, qa_dir)
+    completion = _completion_status(records, qa_dir, skip_render=skip_render)
     render_report = _load_json(qa_dir / "renders" / "render_report.json") if any(
         record.get("stage") == "qa" for record in records
     ) else {}
@@ -279,13 +291,13 @@ def _write_receipt(
         },
         "qa_dir": str(qa_dir),
         "qa_report": str(qa_dir / "qa_report.json"),
-        "contact_sheet": str(qa_dir / "visual_review" / "contact_sheet.jpg"),
+        "contact_sheet": "" if skip_render else str(qa_dir / "visual_review" / "contact_sheet.jpg"),
         "total_duration_seconds": round(
             sum(float(record.get("duration_seconds", 0) or 0) for record in records),
             3,
         ),
         "timing_scope": "Pipeline only; excludes model authoring and visual judgment.",
-        "render_cache": render_report.get("cache", {"status": "not_completed"}),
+        "render_cache": {"status": "skipped"} if skip_render else render_report.get("cache", {"status": "not_completed"}),
         **completion,
         "stages": records,
     }
@@ -323,6 +335,11 @@ def main() -> int:
     parser.add_argument("--min-support-pt", type=float)
     parser.add_argument("--min-metadata-pt", type=float)
     parser.add_argument(
+        "--skip-render",
+        action="store_true",
+        help="Skip LibreOffice/Poppler slide rendering and run static QA checks only.",
+    )
+    parser.add_argument(
         "--strict-preflight-warnings",
         action="store_true",
         help="Treat preflight warnings as blocking. By default they are recorded and the hard QA gate decides.",
@@ -332,7 +349,7 @@ def main() -> int:
     outline = args.outline.resolve()
     output = args.output.resolve()
     qa_dir = (args.qa_dir or output.parent / f"{output.stem}-qa").resolve()
-    render_cache_dir = None if args.no_render_cache else (args.render_cache_dir or qa_dir / ".render-cache").resolve()
+    render_cache_dir = None if (args.no_render_cache or args.skip_render) else (args.render_cache_dir or qa_dir / ".render-cache").resolve()
     if outline == output:
         parser.error("--output must not overwrite --outline")
     if qa_dir in {outline, output}:
@@ -398,8 +415,7 @@ def main() -> int:
                 "--strict-geometry",
                 "--fail-on-geometry-warnings",
                 "--fail-on-whitespace-warnings",
-                "--run-visual-review",
-                "--fail-on-visual-review-warnings",
+                *(["--skip-render"] if args.skip_render else ["--run-visual-review", "--fail-on-visual-review-warnings"]),
                 "--fail-on-design-warnings",
                 "--accessibility",
                 "--strict-accessibility",
@@ -435,6 +451,7 @@ def main() -> int:
                     style_resolution_basis=style_resolution_basis,
                     thresholds=thresholds,
                     records=records,
+                    skip_render=bool(args.skip_render),
                 )
                 print(json.dumps(receipt, indent=2, sort_keys=True))
                 return 1
@@ -452,6 +469,7 @@ def main() -> int:
         style_resolution_basis=style_resolution_basis,
         thresholds=thresholds,
         records=records,
+        skip_render=bool(args.skip_render),
     )
     print(json.dumps(receipt, indent=2, sort_keys=True))
     return 0

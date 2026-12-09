@@ -20,8 +20,21 @@ const changes = z.object({
   title: z.string().max(10_000).optional(),
   subtitle: z.string().max(10_000).optional(),
   body: z.string().max(10_000).optional(),
+  bullets: z.array(z.string().max(2_000)).min(1).max(12).optional(),
+  footer: z.string().max(2_000).optional(),
+  interpretation: z.string().max(4_000).optional(),
   role_layout_variant: z.enum(['primary', 'alternate', 'dense']).optional(),
 }).strict().refine(value => Object.keys(value).length > 0, 'Provide at least one supported change.');
+
+const SAFE_ERROR_HINTS = {
+  STALE_REVISION: 'Deck source changed since it was opened. Reopen the deck to refresh the revision.',
+  NOT_FOUND: 'Requested deck, slide, or rendered preview was not found. Reopen or rebuild the deck.',
+  UNSAFE_PATH: 'Blocked an unsafe or out-of-deck asset path. Keep all referenced assets inside the deck folder.',
+  UNSAFE_INPUT: 'Unsupported active field in outline source. Remove unsupported fields before building.',
+  INVALID_INPUT: 'Invalid request parameters or outline payload. Check slide IDs, preset names, and field types.',
+  TERMINATION_FAILED: 'Operation timed out and could not be terminated cleanly. Check the local adapter log.',
+  REQUEST_FAILED: 'Reopen the deck or check the local adapter log.',
+};
 
 // Images belong to the app, not the model's text context. Source and QA stay structured.
 function result(payload) {
@@ -60,7 +73,12 @@ export function createServer(backend, { html, version = '0.1.0' }) {
       catch (error) {
         // Never leak host paths, renderer stderr, or executable details into the iframe.
         const code = typeof error.code === 'string' && /^[A-Z_]+$/.test(error.code) ? error.code : 'REQUEST_FAILED';
-        return { isError: true, content: [{ type: 'text', text: `Request failed (${code}). Reopen the deck or check the local adapter log.` }], structuredContent: { error: code } };
+        const hint = SAFE_ERROR_HINTS[code] || SAFE_ERROR_HINTS.REQUEST_FAILED;
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `Request failed (${code}). ${hint}` }],
+          structuredContent: { error: code, hint },
+        };
       }
     });
   };
@@ -72,7 +90,7 @@ export function createServer(backend, { html, version = '0.1.0' }) {
     'Read the selected slide source and current QA findings before proposing a revision. Requires the exact revision from presentation_open.',
     z.object(selection).strict(), (args) => backend.slide(args));
   register('presentation_update_slide', 'Revise slide source',
-    'Apply bounded changes to existing title, subtitle, or string body fields, or an existing role_layout_variant (primary, alternate, dense) in one source slide. Preserve other slides. Requires the current revision. Rebuild and visually inspect afterward. For broader edits use the skill source-authoring workflow.',
+    'Apply bounded changes to title, subtitle, string body, bullets (array of strings), footer, interpretation, or role_layout_variant (primary, alternate, dense) in one source slide. Preserve other slides. Requires the current revision. Rebuild and visually inspect afterward. For broader edits use the skill source-authoring workflow.',
     z.object({ ...selection, changes }).strict(),
     (args) => backend.update(args), { readOnly: false });
   register('presentation_build', 'Build and check deck',

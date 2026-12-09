@@ -1,4 +1,4 @@
 interface:
   display_name: "Presentation Skill"
-  short_description: "Content-led editable decks with visual QA"
-  default_prompt: "Use $presentation-skill to create a clean, content-led editable PowerPoint deck with a coherent design, suitable slide structures, reproducible source, and rendered visual QA."
+  short_description: "Build, edit, and verify editable PowerPoint decks"
+  default_prompt: "Use $presentation-skill to build an editable PowerPoint (.pptx) deck from my material. Keep the source rebuildable, retain evidence and units, and inspect the rendered slides before delivery."

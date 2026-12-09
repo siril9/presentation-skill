@@ -44,7 +44,6 @@ function configureNodePath() {
     process.env.PPTX_NODE_MODULES || '',
     path.resolve(__dirname, '..', 'node_modules'),
     path.resolve(process.cwd(), 'node_modules'),
-    path.resolve(os.homedir(), 'codex', 'CascadeProjects', 'pptx_ab_comparison', 'node_modules'),
   ].filter(Boolean);
   let changed = false;
   for (const candidate of candidates) {
@@ -1797,7 +1796,16 @@ function attachAccessibilityDefaults(pSlide, slideData) {
         || `Chart supporting ${slideTitle}.${seriesClause}${categoryClause}`,
       ).trim();
     }
-    return originalAddChart(type, series, next);
+    // pptxgenjs 4.0.1 writes falsy points as empty cells in its categorical chart workbook.
+    // Passing "0" here produces <v>0</v> in a numeric cell and in the chart cache.
+    const categorical = type === 'bar' || type === 'line' || type === 'pie';
+    const outputSeries = categorical && Array.isArray(series)
+      ? chartSeries.map((item) => Array.isArray(item?.values) ? {
+        ...item,
+        values: item.values.map((value) => value === 0 ? '0' : value),
+      } : item)
+      : series;
+    return originalAddChart(type, outputSeries, next);
   };
 }
 

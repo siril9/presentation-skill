@@ -116,6 +116,12 @@ header/footer treatment, content-led slide order, asset posture, source policy,
 continuity rules, analysis artifacts, readability thresholds, speed policy, and
 QA gates.
 
+### Balance the occupied and empty areas
+
+In a sparse layout, group the title with its supporting line and treat the group as one composition. In an evidence slide, first size the exhibit for its labels and the room where it will be read. Put the denominator, interpretation, or decisive caveat within the same reading path. Keep an empty outer margin where it frames that group. Reclaim an empty panel or an oversized gap between related items. Adding bullets to fill space creates a second problem.
+
+At thumbnail size, identify the main object, then trace where the eye goes next. At full size, check labels, line length, and interior padding. If an exhibit becomes harder to scan when stretched across the available area, tighten the group or change the arrangement. Use the content and viewing conditions to judge density.
+
 ## Design DNA
 
 Before rendering, choose a deck DNA that controls motif, pacing, density, and

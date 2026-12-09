@@ -1,0 +1,132 @@
+{
+  "title": "Friday evening pickup pilot",
+  "deck_style": {
+    "style_preset": "data-heavy-boardroom",
+    "composition_grammar": "consulting-answer-pyramid",
+    "style_seed": "friday-evening-pickup-pilot",
+    "header_variant": "auto",
+    "footer_mode": "source-line",
+    "footer_page_numbers": true,
+    "readability_contract": {
+      "min_title_pt": 28,
+      "min_body_pt": 16,
+      "min_support_pt": 13,
+      "min_caption_pt": 9,
+      "min_footer_pt": 9,
+      "min_metadata_pt": 9,
+      "max_title_lines": 2
+    }
+  },
+  "slides": [
+    {
+      "id": "recommendation",
+      "type": "title",
+      "role": "title",
+      "variant": "title",
+      "slide_intent": "recommendation",
+      "kicker": "FRIDAY EVENING PICKUP PILOT",
+      "title": "Extend the pilot at Central only",
+      "subtitle": "Recommendation for the library director\nA short extension would let Central test whether Friday evenings add access.",
+      "notes": "This is a proposed decision. The pilot logged pickups during four Fridays at both branches. The proposal uses Central’s higher logged pickup count under equal staffing hours to prioritize a follow-up test."
+    },
+    {
+      "id": "pilot-results",
+      "type": "content",
+      "variant": "chart",
+      "role": "chart",
+      "slide_intent": "evidence",
+      "title": "Central logged more pickups",
+      "subtitle": "Measured during four pilot Fridays",
+      "chart": {
+        "type": "bar",
+        "categories": [
+          "Central",
+          "East"
+        ],
+        "series": [
+          {
+            "name": "Logged pickups",
+            "values": [
+              48,
+              18
+            ]
+          }
+        ],
+        "options": {
+          "barDir": "col",
+          "valAxisMinVal": 0,
+          "valAxisTitle": "Logged pickups",
+          "showValue": true,
+          "showLegend": false,
+          "catAxisLabelFontSize": 13,
+          "valAxisLabelFontSize": 11,
+          "dataLabelFontSize": 13
+        },
+        "alt_text": "Over four pilot Fridays, Central logged 48 pickups and East logged 18. Each branch staffed 12 hours."
+      },
+      "facts": [
+        {
+          "label": "12 staffed hours per branch"
+        }
+      ],
+      "sources": [
+        "Pilot desk log and staffed hours (supplied brief)"
+      ],
+      "notes": "Central logged 48 pickups across 12 staffed hours. East logged 18 pickups across 12 staffed hours. Both totals span the four pilot Fridays."
+    },
+    {
+      "id": "measurement-limits",
+      "type": "content",
+      "variant": "comparison-2col",
+      "role": "comparison",
+      "slide_intent": "evidence_limits",
+      "title": "The desk log covers pickups only",
+      "left": {
+        "title": "Pilot record",
+        "bullets": [
+          "Pickups by branch",
+          "Staffed hours by branch"
+        ]
+      },
+      "right": {
+        "title": "What the pilot did not collect",
+        "bullets": [
+          "Unique-patron count",
+          "Cost",
+          "Usual-hours comparison"
+        ]
+      },
+      "summary_callout": "The pilot leaves open whether evening pickup added access.",
+      "sources": [
+        "Pilot measurement scope (supplied brief)"
+      ]
+    },
+    {
+      "id": "follow-up-decision",
+      "type": "content",
+      "variant": "matrix",
+      "role": "decision",
+      "slide_intent": "recommendation",
+      "title": "Proposed extension and review",
+      "quadrants": [
+        {
+          "title": "Central",
+          "body": "Continue Friday evening pickup for a limited period."
+        },
+        {
+          "title": "East",
+          "body": "Pause Friday evening pickup when the pilot ends."
+        },
+        {
+          "title": "Usage and cost",
+          "body": "Count unique patrons and track the staffing cost of the extension."
+        },
+        {
+          "title": "Usual-hours comparison",
+          "body": "Log pickups during comparable usual hours and ask patrons if they could have collected then."
+        }
+      ],
+      "summary_callout": "Set a review date at approval. At review, weigh added access against staffing cost."
+    }
+  ]
+}

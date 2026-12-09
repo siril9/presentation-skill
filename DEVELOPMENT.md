@@ -72,6 +72,14 @@ python3 scripts/visual_review.py \
 
 Fix source issues found by QA or visual review before reporting completion.
 
+## When a model or authoring prompt changes
+
+Give independent authors the same raw prompt and sources in fresh contexts. Record the skill revision, model, effort, profile, and any unavailable tools. Use a fixed model to compare skill versions, or a fixed skill to compare models. A single pair can reveal a failure worth fixing. Use repeated tasks and blind readers before making a general quality or model-ranking claim.
+
+If two authored decks look materially different, render the same saved outline with both skill revisions using the same tools and fonts. Compare the slide images before attributing a regression to the renderer. Independently authored outlines test the whole workflow, including exhibit choice. Preserve both initial examples if a subsequent redesign is directed by reviewer feedback, and label the redesign separately.
+
+For discovery, try an ordinary request such as “turn my meeting notes into editable slides” and a near miss such as “write a speech.” Record whether the actual host selected the skill. A manifest check alone establishes packaging only. For authoring, inspect the exported slides. Ask readers for the conclusion, the evidence that supports it, and the caveat that would change their decision. Record errors, omitted source details, slide-level legibility, repairs, and whether the promised editable objects exist.
+
 ## Best Comparison Method
 
 Use three artifacts when time allows:

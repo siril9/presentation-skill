@@ -50,7 +50,7 @@ COMPOSITION_GRAMMARS: dict[str, dict[str, Any]] = {
         "lane": "answer-led",
         "description": "Lead with the answer, prove it with structured exhibits, and close on ownership.",
         "style_presets": ["data-heavy-boardroom", "arctic-minimal"],
-        "prompt_keywords": ["board", "consulting", "executive", "recommendation", "strategy", "tradeoff"],
+        "prompt_keywords": ["board", "consulting", "executive", "decide", "recommend", "recommendation", "strategy", "tradeoff"],
         "role_system_ids": {
             "title": "title-answer-ledger",
             "section": "section-claim-chapters",

@@ -123,6 +123,29 @@ button:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
 .issue-panel ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .issue-button { max-width: 100%; padding: 6px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); cursor: pointer; text-align: left; overflow-wrap: anywhere; font: inherit; font-size: 12px; }
 .issue-button[aria-pressed="true"] { border-color: var(--accent); background: var(--subtle); }
+.comparison-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.preset-select {
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.comparison-controls .style-choice {
+  margin-top: 0;
+  height: 32px;
+}
 .comparison-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .comparison figure { min-width: 0; margin: 0; }
 .comparison-frame { display: grid; place-items: center; color: var(--muted); font-size: 12px; }

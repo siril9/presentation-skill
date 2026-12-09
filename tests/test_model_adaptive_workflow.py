@@ -17,11 +17,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from composition_grammar_catalog import (
     PRESET_TO_GRAMMAR,
     V2_ROLE_VARIANT_CANDIDATES,
-    _starter_sequence_for_candidate,
     compact_grammar_route,
     quick_deck_agent_brief,
     route_composition_grammars,
 )
+from emit_outline_authoring_prompt import render_outline_authoring_prompt
 from model_adaptive_workflow import (
     PROFILE_ALIASES,
     VISUAL_REFERENCE_CATALOG,
@@ -31,6 +31,7 @@ from model_adaptive_workflow import (
     render_agent_brief_markdown,
     resolve_profile,
     select_visual_reference_hints,
+    source_content_shapes,
 )
 from preflight import _check_flow_complexity, _check_role_variant_alignment, _check_variant_required
 import present
@@ -131,13 +132,78 @@ class ModelAdaptiveWorkflowTests(unittest.TestCase):
             expected = max(3, min(30, count))
             brief = quick_deck_agent_brief(route, slide_count=count, agent_profile="luna")
             self.assertEqual(brief["outline_contract"]["content_limits"]["slides"], expected)
-            for candidate in (route["primary"], *route["alternatives"]):
-                sequence = _starter_sequence_for_candidate(candidate, count)
-                self.assertEqual(len(sequence), expected)
-                self.assertEqual([slide["slide"] for slide in sequence], list(range(1, expected + 1)))
-                self.assertEqual(len({json.dumps(slide, sort_keys=True) for slide in sequence}), expected)
-                for slide in sequence:
-                    self.assertIn(slide["variant"], V2_ROLE_VARIANT_CANDIDATES[slide["role"]])
+            sequence = brief["route_candidates"][0]["starter_sequence"]
+            self.assertEqual([slide["slide"] for slide in sequence], list(range(1, expected + 1)))
+            for index, slide in enumerate(sequence, start=1):
+                self.assertFalse(_check_role_variant_alignment(slide, index), slide)
+
+    def test_fast_starter_follows_requested_evidence_shapes(self):
+        cases = (
+            ("Maple Street Library", "Use the available oral accounts to explain the closing.",
+             [], ["split", "comparison-2col", "standard", "flow"]),
+            ("Assay validation", "Show plots, scientific figures, exact tables, and the workflow.",
+             ["chart", "table", "scientific-figure", "flow"], ["chart", "table", "scientific-figure", "flow"]),
+        )
+        for topic, prompt, shapes, expected in cases:
+            with self.subTest(topic=topic):
+                route = route_composition_grammars(topic=topic, user_prompt=prompt)
+                brief = quick_deck_agent_brief(route, slide_count=6, agent_profile="fast")
+                self.assertEqual(brief["requested_variants"], shapes)
+                starter = brief["route_candidates"][0]["starter_sequence"]
+                self.assertEqual(brief["source_content_shapes"], [])
+                self.assertEqual([slide["variant"] for slide in starter], ["title", *expected, "standard"])
+                self.assertEqual(starter[-1]["role"], "decision")
+                for index, slide in enumerate(starter, start=1):
+                    self.assertFalse(_check_role_variant_alignment(slide, index), slide)
+
+    def test_numeric_shape_hints_distinguish_reported_and_presentation_values(self):
+        comparable = [
+            "North logged 48 requests across 12 staffed hours and East logged 18 across the same hours.",
+            "Median delay was 2.4 days, and the newer process was 1.3 days.",
+            "North 42%, East 58%",
+            "North: 48; East: 18",
+        ]
+        no_comparison = [
+            "Create 4 slides and use a 16:9 aspect ratio. Include a chart, a table and a KPI.",
+            "Compare a 4-slide version to a 7-slide version. Use 28 pt vs 18 pt.",
+            "Slide 1: 21; Slide 2: 28",
+            "North logged 48 requests and East logged 18 hours.",
+            "North: 13 hours; East: 20 people",
+            "The first opening was 2024, and its sequel was 2025.",
+        ]
+        for text in comparable:
+            with self.subTest(text=text):
+                self.assertEqual(source_content_shapes(text), ["chart", "table"])
+        for text in no_comparison:
+            with self.subTest(text=text):
+                self.assertEqual(source_content_shapes(text), [])
+
+    def test_planning_hints_use_explicit_evidence_answer(self):
+        answers = {"evidence": "North: 8 hours; East: 13 hours"}
+        prompt = "Summarize the pilot."
+        route = self.route(prompt, intake_answers=answers)
+        self.assertEqual(route["source_content_shapes"], ["chart", "table"])
+        brief = build_agent_brief(packet={}, workspace=ROOT, user_prompt=prompt, intake_answers=answers)
+        self.assertEqual(brief["authoring_contract"]["source_content_shapes"], ["chart", "table"])
+        self.assertIn("possible numeric comparison", render_agent_brief_markdown(brief))
+
+    def test_outline_handoff_keeps_source_context_and_omits_audit_replay(self):
+        with tempfile.TemporaryDirectory(prefix="presentation-authoring-prompt-") as tmp:
+            workspace = Path(tmp)
+            (workspace / "evidence_plan.json").write_text('{"items":[{"id":"S1","summary":"Interview excerpt"}]}')
+            (workspace / "deck_start_packet.json").write_text('{"replay":"This is optional audit context"}')
+            request = "Summarize the library interviews for the neighborhood association."
+            prompt = render_outline_authoring_prompt(workspace=workspace, user_prompt=request)
+            self.assertLess(prompt.index(request), prompt.index('"handoff_version"'))
+            self.assertIn("Interview excerpt", prompt)
+            self.assertIn('"role": "supported structural role for variant"', prompt)
+            self.assertNotIn("This is optional audit context", prompt)
+            saved_request = "Summarize incident counts. North: 48; East: 18"
+            (workspace / "agent_brief.json").write_text(json.dumps({"user_request": saved_request}))
+            prompt = render_outline_authoring_prompt(workspace=workspace)
+            self.assertIn(saved_request, prompt)
+            self.assertIn("possible numeric comparison", prompt)
+            self.assertIn("an editable chart or table payload for verified values", prompt)
 
     def test_luna_payloads_and_same_completion_target(self):
         quick = quick_deck_agent_brief(self.route(), slide_count=7, agent_profile="gpt-5.6-luna")

@@ -325,4 +325,69 @@ test('audition resource maps source slide ID to the candidate page', async t => 
   const result = await backend.audition({ deck_id: 'group/deck', revision: f.revision, presets: ['lab-report', 'editorial-minimal'] });
   assert.equal(result.candidates[0].preview_slide_id, 'cover');
   assert.deepEqual(result.source_slide_indices, [0, 1]);
+  assert.deepEqual(result.source_slide_ids, ['cover', 'slide-2']);
+});
+
+test('update supports bullets, footer, interpretation, and adding missing optional fields', async t => {
+  const f = await fixture(t, {
+    title: 'Test',
+    slides: [
+      { id: 'cover', type: 'title', title: 'Cover' },
+      { id: 'body-1', type: 'content', variant: 'standard', title: 'Evidence' },
+    ],
+  });
+  const updated = await f.backend.update({
+    deck_id: 'group/deck',
+    slide_id: 'body-1',
+    revision: f.revision,
+    changes: {
+      subtitle: 'Added subtitle',
+      bullets: ['First point', 'Second point'],
+      footer: 'Source: S1',
+      interpretation: 'Measured trend holds.',
+      role_layout_variant: 'dense',
+    },
+  });
+  const outline = JSON.parse(await fs.readFile(f.outlinePath, 'utf8'));
+  assert.equal(outline.slides[1].subtitle, 'Added subtitle');
+  assert.deepEqual(outline.slides[1].bullets, ['First point', 'Second point']);
+  assert.equal(outline.slides[1].footer, 'Source: S1');
+  assert.equal(outline.slides[1].interpretation, 'Measured trend holds.');
+  assert.equal(outline.slides[1].role_layout_variant, 'dense');
+  // Reject adding bullets on a title slide or invalid bullets arrays.
+  await assert.rejects(
+    f.backend.update({ deck_id: 'group/deck', slide_id: 'cover', revision: updated.revision, changes: { bullets: ['No bullets on cover'] } }),
+    /Bullets cannot be added/,
+  );
+  await assert.rejects(
+    f.backend.update({ deck_id: 'group/deck', slide_id: 'body-1', revision: updated.revision, changes: { bullets: [] } }),
+    /Invalid bullets list/,
+  );
+});
+
+test('build surfaces safe structured failure_category and error_summary without leaking stderr', async t => {
+  const f = await fixture(t);
+  const backend = createBackend({
+    root: f.root,
+    skillRoot: '/skill',
+    runner: async () => {
+      const qaDir = path.join(f.deck, 'preview-build', 'qa');
+      await fs.mkdir(qaDir, { recursive: true });
+      await fs.writeFile(path.join(qaDir, 'finalize_receipt.json'), JSON.stringify({
+        outline: f.outlinePath,
+        output: path.join(f.deck, 'preview-build', 'output.pptx'),
+        outline_sha256: f.revision,
+        output_sha256: '',
+        passed: false,
+        failure_category: 'outline_preflight',
+      }));
+      return { code: 1, output: '/Users/secret/path traceback details' };
+    },
+  });
+  const result = await backend.build({ deck_id: 'group/deck', revision: f.revision });
+  assert.equal(result.status, 'unverified');
+  assert.equal(result.failure_category, 'outline_preflight');
+  assert.match(result.error_summary, /Outline preflight failed/);
+  assert.equal(result.qa.failure_category, 'outline_preflight');
+  assert.doesNotMatch(JSON.stringify(result), /\/Users\/secret/);
 });

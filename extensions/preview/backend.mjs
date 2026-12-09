@@ -7,7 +7,14 @@ const MAX_OUTLINE = 2_000_000;
 const MAX_JSON = 500_000;
 const MAX_IMAGE = 8_000_000;
 const PRESETS = new Set(['executive-clinical', 'editorial-minimal', 'lab-report', 'warm-terracotta', 'arctic-minimal', 'sunset-investor', 'data-heavy-boardroom', 'forest-research', 'paper-journal', 'charcoal-safety', 'lavender-ops', 'midnight-neon', 'bold-startup-narrative']);
-const EDITABLE = new Set(['title', 'subtitle', 'role_layout_variant', 'body']);
+const EDITABLE = new Set(['title', 'subtitle', 'role_layout_variant', 'body', 'bullets', 'footer', 'interpretation']);
+const ADDABLE = new Set(['subtitle', 'role_layout_variant', 'footer', 'interpretation']);
+const SAFE_FAILURE_SUMMARIES = {
+  outline_preflight: 'Outline preflight failed. Fix reported schema errors in outline.json and rebuild.',
+  build_failure: 'Deck build failed. Check referenced assets and preview-build/build.log.',
+  render_environment: 'Slide rendering is unavailable in this environment; static checks completed.',
+  qa_findings: 'Automated QA reported geometry, readability, or source-retention issues.',
+};
 const ALIAS_SECTIONS = {
   images: ['asset', 'image'], backgrounds: ['asset', 'background'],
   charts: ['asset', 'chart'], tables: ['asset', 'table'],
@@ -399,10 +406,25 @@ export function createBackend({ root, skillRoot, python = 'python3', runner = ru
       const { index, source } = select(ctx, slide_id);
       const next = structuredClone(ctx.data);
       for (const [key, value] of Object.entries(changes)) {
-        if (!(key in source)) fail('Only existing slide fields are editable');
-        if (key === 'role_layout_variant') {
-          if (!['primary', 'alternate', 'dense'].includes(value)) fail('Invalid layout variant');
-        } else if (typeof value !== 'string' || value.length > 10_000) fail('Invalid text change');
+        if (key === 'bullets') {
+          if (!(key in source) && ['title', 'section'].includes(String(source.type || '').toLowerCase())) {
+            fail('Bullets cannot be added to title or section slides');
+          }
+          if (!Array.isArray(value) || value.length < 1 || value.length > 12 || value.some(item => typeof item !== 'string' || item.length > 2_000)) {
+            fail('Invalid bullets list');
+          }
+        } else {
+          if (!(key in source) && !ADDABLE.has(key)) fail('Only existing slide fields are editable');
+          if (key === 'role_layout_variant') {
+            if (!['primary', 'alternate', 'dense'].includes(value)) fail('Invalid layout variant');
+          } else if (key === 'footer') {
+            if (typeof value !== 'string' || value.length > 2_000) fail('Invalid footer text');
+          } else if (key === 'interpretation') {
+            if (typeof value !== 'string' || value.length > 4_000) fail('Invalid interpretation text');
+          } else if (typeof value !== 'string' || value.length > 10_000) {
+            fail('Invalid text change');
+          }
+        }
         next.slides[index][key] = value;
       }
       const bytes = Buffer.from(JSON.stringify(next, null, 2) + '\n');
@@ -445,8 +467,25 @@ export function createBackend({ root, skillRoot, python = 'python3', runner = ru
       const details = await inspect({ deck_id }); cas(details.revision, revision);
       const newReceiptHash = await priorHash(current, receiptPath);
       const changed = newReceiptHash !== null;
+      const rawReceipt = changed ? await jsonFile(current, receiptPath) : null;
       const status = changed && fresh ? (fresh.receipt.passed === true && fresh.render && result.code === 0 ? 'automated_pass' : 'automated_failed') : 'unverified';
-      return { ...details, qa: { ...details.qa, state: status }, status, exit_code: result.code, log_hint };
+      const rawCategory = typeof rawReceipt?.failure_category === 'string' && rawReceipt.failure_category in SAFE_FAILURE_SUMMARIES
+        ? rawReceipt.failure_category
+        : undefined;
+      const failure_category = status === 'automated_pass' ? undefined : (rawCategory || (status === 'unverified' ? 'build_failure' : 'qa_findings'));
+      const error_summary = failure_category ? SAFE_FAILURE_SUMMARIES[failure_category] : undefined;
+      return {
+        ...details,
+        qa: {
+          ...details.qa,
+          state: status,
+          ...(failure_category ? { failure_category, summary: error_summary } : {}),
+        },
+        status,
+        ...(failure_category ? { failure_category, error_summary } : {}),
+        exit_code: result.code,
+        log_hint,
+      };
     });
   }
   async function audition({ deck_id, revision, presets }) {
@@ -471,7 +510,20 @@ export function createBackend({ root, skillRoot, python = 'python3', runner = ru
         const ref = valid ? await candidateImage(current, preset, report) : null;
         return { preset, preview_slide_id: ref?.slide_id, preview_uri: ref ? uri(deck_id, revision, 'audition', `${preset}/${ref.slide_id}`) : undefined };
       }));
-      return { deck_id, revision, source_slide_indices: valid ? report.source_slide_indices : [], candidates, status: result.code === 0 && candidates.every(c => c.preview_uri) ? 'rendered' : 'unverified', visual_review: 'pending', log_hint };
+      const slideIndices = valid && Array.isArray(report.source_slide_indices) ? report.source_slide_indices : [];
+      const source_slide_ids = slideIndices
+        .filter(i => Number.isInteger(i) && i >= 0 && i < current.ids.length)
+        .map(i => current.ids[i]);
+      return {
+        deck_id,
+        revision,
+        source_slide_indices: slideIndices,
+        source_slide_ids,
+        candidates,
+        status: result.code === 0 && candidates.every(c => c.preview_uri) ? 'rendered' : 'unverified',
+        visual_review: 'pending',
+        log_hint,
+      };
     });
   }
   async function resource({ deck_id, revision, kind, slide_id, preset }) {

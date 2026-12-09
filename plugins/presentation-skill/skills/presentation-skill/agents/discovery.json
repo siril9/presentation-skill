@@ -1,15 +1,15 @@
 {
   "schema": "presentation_skill_discovery_v1",
   "name": "presentation-skill",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "license": "MIT",
   "repository": "https://github.com/siril9/presentation-skill",
-  "summary": "Source-first, editable PowerPoint/PPTX generation and content-retention QA for coding agents with local tool access.",
-  "one_line": "Author outline.json, build native editable slides, check mapped source retention and layout, and inspect actual renders before delivery.",
+  "summary": "Build, revise, and verify editable PowerPoint (.pptx) decks using reproducible source and a local CLI.",
+  "one_line": "Author outline.json, build natively editable PowerPoint slides, verify layout and retained source evidence, and inspect actual renders before delivery.",
   "primary_audience": [
-    "coding agents with local filesystem and execution tools",
-    "developers building generated PowerPoint workflows",
-    "people who need rebuildable lab, clinical, investor, board, editorial, or operational decks"
+    "coding agents with local filesystem and execution tools (Codex, Claude Code, Antigravity, and CLI agents)",
+    "developers building reproducible PowerPoint workflows",
+    "researchers, engineers, and analysts who need rebuildable lab, clinical, investor, board, editorial, or operational decks"
   ],
   "trigger_phrases": [
     "build a PowerPoint",
@@ -17,7 +17,10 @@
     "generate a slide deck",
     "make a presentation",
     "redesign this deck",
+    "edit a PowerPoint deck",
+    "patch this existing PowerPoint",
     "run layout QA on this deck",
+    "check these slides for overflow and readability",
     "make a lab report deck",
     "make a clinical summary deck",
     "make an investor deck",
@@ -38,26 +41,25 @@
     "presentation maker",
     "agent presentation skill",
     "Codex presentation skill",
-    "ChatGPT presentation skill"
+    "Claude Code presentation skill",
+    "Antigravity presentation skill"
   ],
   "capabilities": [
-    "source-first PowerPoint generation from outline.json, with native editable text, charts, and tables where supported",
-    "compact brief, source authoring, and finalization for one-off decks",
-    "optional intake, style auditions, and saved planning workspaces",
-    "content-led layouts across 16 content variants, 13 style families, and eight composition grammars",
+    "source-first PowerPoint compilation from outline.json with native editable text, ordered methods, charts, and tables",
+    "single front-door CLI (scripts/present.py) for runtime diagnostics, catalog discovery, static preflight, quick decks, workspaces, data scaffolding, QA, and existing-deck editing",
+    "optional intake questions, content-matched style auditions, and saved planning workspaces",
+    "content-led layouts across 16 content variants, 13 style families, and 8 full-deck composition grammars",
     "bounded primary, alternate, and dense role layouts without a mandatory slide sequence",
-    "on-demand descriptor style context and original visual references",
+    "on-demand descriptor-only style corpus and original local visual references",
     "versioned coordinate-free Deck IR with stable semantic object identity",
-    "preserve-by-default supported text and alt-text patching for standalone PowerPoint decks",
-    "reproducible chart, table, and figure artifacts from local data",
-    "native ordered methods with 2-4 editable title/detail stages and auto, strip, or bands allocation",
+    "preserve-by-default inspection, guarded patching, outline extraction, and style extraction for standalone PowerPoint decks",
+    "reproducible chart, table, and figure scaffolding from local CSV, TSV, Excel, and JSON data",
+    "native ordered methods with 2 to 4 editable title and detail stages and auto, strip, or bands allocation",
     "scientific panel-grid, primary-rail, ledger-rail, and strip-readout layouts with open, ruled, or panel frames",
-    "measured figure sidebars that retain declared interpretation at readable type",
-    "measured comparison fits and modern headers that preserve evidence space",
-    "fast briefs expose supported evidence fallbacks without claiming v2 slot execution",
-    "geometry, readability, placeholder, accessibility, and rendered-review checks",
-    "mapped semantic visible-source retention checks for method titles/details, figure/sidebar interpretation, captions, caveats, units, denominators, table cells, and native chart values",
-    "source-pointer repair packets for focused corrections",
+    "measured figure sidebars and comparison fits that preserve readable typography",
+    "geometry, readability, placeholder, accessibility, and rendered visual-review gates",
+    "mapped semantic visible-source retention checks for method stages, figure and sidebar interpretation, captions, caveats, units, denominators, table cells, and native chart values",
+    "field-level repair packets for targeted source corrections",
     "verified render caching without stale visual-approval reuse",
     "hash-bound human or model visual-review receipts"
   ],
@@ -66,14 +68,16 @@
     "agent_prompt": "agents/openai.yaml",
     "quick_example": "examples/outline.json",
     "present_cli": "scripts/present.py",
+    "roadmap": "https://github.com/siril9/presentation-skill/blob/main/ROADMAP.md",
     "benchmark_protocol": "references/benchmark_protocol.md",
     "human_discovery": "DISCOVERY.md",
     "readme": "https://github.com/siril9/presentation-skill#readme",
     "plugin_publication": "https://github.com/siril9/presentation-skill/blob/main/docs/PLUGIN_PUBLICATION.md",
-    "optional_local_preview": "extensions/preview/README.md"
+    "optional_local_preview": "https://github.com/siril9/presentation-skill/tree/main/extensions/preview"
   },
   "proof_assets": {
     "showcase": "https://github.com/siril9/presentation-skill/blob/main/examples/v0.14_lab_showcase.jpg",
+    "cross_domain_showcase": "https://github.com/siril9/presentation-skill/blob/main/examples/v0.13_showcase.jpg",
     "showcase_manifest": "https://github.com/siril9/presentation-skill/blob/main/examples/v0.14_lab_studies/release_manifest.json",
     "lab_contact_sheet": "https://github.com/siril9/presentation-skill/blob/main/examples/v0.14_lab_studies/white_calibration_contact_sheet.jpg",
     "dark_contrast_contact_sheet": "https://github.com/siril9/presentation-skill/blob/main/examples/v0.14_lab_studies/dark_contrast_contact_sheet.jpg",
@@ -87,36 +91,52 @@
     "latest_release_url": "https://github.com/siril9/presentation-skill/releases/latest"
   },
   "default_commands": {
+    "doctor": "python3 scripts/present.py doctor",
+    "catalog": "python3 scripts/present.py catalog all",
+    "validate": "python3 scripts/present.py validate --outline examples/outline.json",
     "quick_brief": "python3 scripts/present.py brief --topic \"Deck topic\" --prompt \"Original request\" --profile auto --output quick_deck_agent_brief.json",
     "quick_finalize": "python3 scripts/present.py finalize --outline /absolute/path/outline.json --output /absolute/path/out.pptx --qa-dir /absolute/path/qa",
     "workspace_init": "python3 scripts/present.py init --workspace /absolute/path/decks/my-deck --title \"My Deck Title\" --prompt \"Original request\" --profile auto",
     "workspace_build": "python3 scripts/present.py build --workspace /absolute/path/decks/my-deck",
-    "accessible_final_build": "python3 scripts/present.py build --workspace /absolute/path/decks/my-deck"
+    "accessible_final_build": "python3 scripts/present.py build --workspace /absolute/path/decks/my-deck",
+    "inspect_pptx": "python3 scripts/present.py inspect --input /absolute/path/deck.pptx --output /absolute/path/manifest.json",
+    "extract_outline": "python3 scripts/present.py extract-outline --input /absolute/path/deck.pptx --format outline --output /absolute/path/outline.json",
+    "scaffold_data": "python3 scripts/present.py scaffold-data --workspace /absolute/path/decks/my-deck --run --bind-outline"
   },
   "do_not_use_for": [
     "pure text brainstorming with no deck artifact",
     "mutating a generated PPTX when source workspace files exist",
     "shipping a deliverable deck without QA",
     "ordinary chat without local execution tools",
-    "claiming synthetic design studies are benchmarks or current cross-generator superiority evidence"
+    "claiming synthetic design studies are empirical findings or cross-generator superiority benchmarks"
   ],
-  "proof_asset_scope": "Repository/release evidence, not bundled npm/plugin runtime assets. Three eight-slide studies, 24 actual slides, with invented synthetic nonclinical data and reproducible source. The release manifest maps slides to source and review evidence. These are not empirical findings or model/generator benchmarks. Previous proof is historical.",
+  "proof_asset_scope": "Repository and release evidence rather than bundled runtime assets. Includes three eight-slide synthetic scientific studies (24 slides with reproducible source and review receipts) plus earlier cross-domain studies. All showcase data are invented and nonclinical, not empirical findings or cross-generator benchmarks.",
   "installation": {
+    "published_ref": "v0.14.0",
     "skills_index": "https://www.skills.sh/siril9/presentation-skill/presentation-skill",
-    "skills_cli": "npx skills add https://github.com/siril9/presentation-skill --skill presentation-skill",
+    "skills_cli": "npx skills add https://github.com/siril9/presentation-skill/tree/v0.14.0/plugins/presentation-skill/skills/presentation-skill --skill presentation-skill",
     "skills_cli_documentation": "https://github.com/vercel-labs/skills",
+    "codex_skill_installer_path": "plugins/presentation-skill/skills/presentation-skill",
     "codex_plugin_marketplace": "codex plugin marketplace add siril9/presentation-skill --ref v0.14.0",
-    "codex_plugin_next_step": "Open /plugins and install presentation-skill from the repository-provided Presentation Skill marketplace.",
-    "setup_documentation": "https://github.com/siril9/presentation-skill#install",
-    "support_boundary": "Installer-supported agents are not all tested here. No official/global marketplace curation claim. Local execution tools and runtime dependencies are required."
+    "codex_plugin_install": "codex plugin add presentation-skill@presentation-skill --json",
+    "codex_plugin_next_step": "Use skills/presentation-skill inside the installedPath reported by Codex. You can also install it from the repository marketplace in /plugins.",
+    "codex_plugin_invocation": "$presentation-skill:presentation-skill",
+    "standalone_invocation": "$presentation-skill",
+    "skill_root": "The directory containing SKILL.md, package-lock.json, and scripts/present.py. Run setup once per installed copy. Invoke scripts/present.py by absolute path from other working directories.",
+    "runtime_setup": [
+      "npm ci",
+      "npm run setup:python",
+      "npm run doctor"
+    ],
+    "setup_documentation": "DISCOVERY.md#runtime-setup",
+    "support_boundary": "Requires a local agent or terminal with Node.js 20.9+ and Python 3.12+. Rendered review uses LibreOffice and Poppler. The repository marketplace is self-published."
   },
   "workflow_boundaries": [
-    "One capable model, including GPT-6.1, can use the workflow; no required recursive agents, provider, or model-specific orchestration. This is not a model-quality benchmark.",
-    "Supported figure, sidebar, and native-method fallbacks are not v2 slot-execution claims.",
-    "The optional Slide Review extension is a local pilot, not a globally hosted service or curated marketplace listing.",
-    "Source retention checks cover explicitly mapped visible fields, not factual truth or every possible source field.",
-    "Inspect actual rendered slides; static QA or a render cache hit is not visual approval.",
-    "Keep images and rendered figures distinct from editable native chart/table objects.",
-    "SKILL.md frontmatter uses name and description trigger phrases; aliases here are separate discovery metadata, not a frontmatter aliases field."
+    "Model-neutral workflow: one capable coding agent can run the entire pipeline without required multi-agent or provider-specific orchestration.",
+    "The optional Slide Review extension is a local MCP pilot, not a globally hosted service or curated marketplace listing.",
+    "Mapped source-retention checks cover explicitly mapped visible fields rather than real-world factual accuracy.",
+    "Inspect actual rendered slides before delivery; static QA, --skip-render, or a render-cache hit is never visual approval.",
+    "Imported images and rendered plots remain distinct from editable native text, method, chart, and table objects.",
+    "SKILL.md frontmatter provides the skill name and trigger description; aliases here are separate discovery metadata."
   ]
 }

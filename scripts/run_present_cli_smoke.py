@@ -29,6 +29,13 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def main() -> int:
+    catalog_payload = json.loads(_run("catalog", "--json").stdout)
+    if catalog_payload.get("counts", {}).get("presets") != 13 or catalog_payload.get("counts", {}).get("grammars") != 8:
+        raise AssertionError(f"unexpected catalog counts: {catalog_payload.get('counts')}")
+    example_val = json.loads(_run("validate", "--outline", str(ROOT / "examples" / "outline.json"), "--strict", "--json").stdout)
+    if int(example_val.get("error_count", 1) or 0) != 0:
+        raise AssertionError(f"examples/outline.json preflight failed: {example_val}")
+
     prompt = (
         "A concise civic infrastructure deck with heat-risk evidence, "
         "service tradeoffs, implementation owners, and sources"

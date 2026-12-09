@@ -1,302 +1,217 @@
 # Editing Existing Decks
 
-Use this flow when you have a `.pptx` you did not generate from an outline, and
-you need to change it without rebuilding from scratch.
+Use this flow when you have a `.pptx` that you did not generate from an outline, and you need to update or redesign it cleanly.
 
 ## Preserve First
 
 Inspect a standalone reference deck before editing it:
 
 ```bash
-python3 scripts/reference_deck.py inspect \
-  --input deck.pptx \
-  --output reference_deck_manifest.json
+python3 scripts/present.py inspect \
+  --input /absolute/path/deck.pptx \
+  --output /absolute/path/reference_deck_manifest.json
 ```
 
-The manifest records stable PowerPoint slide/shape IDs, object types,
-editability, geometry/style/text hashes, and alt text. For a narrow text or
-alt-text edit, author a typed `reference_deck_patch_v1` plan against those IDs:
+Omit `--output` to print the manifest directly to stdout. The manifest records stable PowerPoint slide and shape IDs, object types, editability, geometry/style/text hashes, and alt text.
+
+For narrow text, table cell, or alt-text edits, author a typed `reference_deck_patch_v1` plan against those IDs and apply it with non-regression checks:
 
 ```bash
-python3 scripts/reference_deck.py patch \
-  --input deck.pptx \
-  --plan patch.json \
-  --output deck_v2.pptx \
-  --report patch_report.json
+python3 scripts/present.py patch \
+  --input /absolute/path/deck.pptx \
+  --patch /absolute/path/patch.json \
+  --output /absolute/path/deck_v2.pptx \
+  --report /absolute/path/patch_report.json
 ```
 
-Only `replace_text` and `set_alt_text` are registered. Text and alt-text
-preconditions reject stale plans. The patch writes a new deck and proves that
-untouched object identity, geometry, style, and text remained unchanged.
+Registered actions enforce text and alt-text preconditions to reject stale plans. The patch writes a new deck and verifies that untouched object identity, geometry, style, and text remained unchanged.
+
+For a paragraph with mixed formatting, a text or table-cell patch can change a span inside one existing run while leaving the other runs in place. The CLI rejects edits across styles and insertions at an ambiguous style boundary before writing a deck. Apply the edit directly in PowerPoint when it changes the style boundaries.
 
 ## Four Tools, Four Levels
 
-1. `scripts/reference_deck.py` — guarded, preserve-by-default object patches.
-2. `scripts/edit_deck.py` — broader python-pptx edits for common cases.
-3. `scripts/unpack_pptx.py` + `scripts/pack_pptx.py` — XML-level edits.
-4. Outline rebuild (`scripts/build_deck.py`) — anything structural or stylistic.
+1. `present.py inspect` and `present.py patch` (`scripts/reference_deck.py`): guarded, preserve-by-default object patches.
+2. `scripts/edit_deck.py`: broader `python-pptx` edits for literal find-replace or slide deletion.
+3. `scripts/unpack_pptx.py` + `scripts/clean_unpacked.py` + `scripts/pack_pptx.py`: XML-level package edits.
+4. Outline extraction and rebuild (`present.py extract-outline --format outline` + `present.py finalize` or workspace build): structural or stylistic redesigns.
 
-Pick the lowest-level tool that can do the job.
+Pick the lowest-level tool that solves the task cleanly.
 
 ## Use `edit_deck.py` For
 
 - Replacing literal strings across every shape, table cell, and speaker note (`replace-text`). Charts, SmartArt, and slide-master text are not covered; see the gap list below.
-- Listing slide titles to confirm indexes before a destructive op (`list-slides`).
+- Listing slide titles to confirm indexes before a destructive operation (`list-slides`).
 - Dropping a slide by 1-based index (`delete-slide`).
-- Any small text or metadata tweak on a deck you don't have an outline for.
+- Small literal text tweaks on a deck without an outline.
 
 ```bash
-python3 scripts/edit_deck.py list-slides --input deck.pptx
-python3 scripts/edit_deck.py replace-text \
+python3 scripts/python_runtime.py scripts/edit_deck.py list-slides --input deck.pptx
+python3 scripts/python_runtime.py scripts/edit_deck.py replace-text \
   --input deck.pptx --output deck_v2.pptx \
   --find "Q3 2025" --replace "Q4 2025"
-python3 scripts/edit_deck.py delete-slide \
+python3 scripts/python_runtime.py scripts/edit_deck.py delete-slide \
   --input deck.pptx --output deck_trim.pptx --index 3
 ```
 
-### Output safety (applies to `replace-text` and `delete-slide`)
+### Output Safety (Applies to `replace-text` and `delete-slide`)
 
-Both subcommands refuse to clobber data by default:
+Both subcommands refuse to clobber files by default:
 
-- If `--output` already exists, you must pass `--overwrite` or the script
-  exits 3 with an error on stderr.
-- If `--output` resolves to the same path as `--input`, the script always
-  refuses and exits 3. Point `--output` at a different file. This is a hard
-  rule — `--overwrite` does not unlock same-path writes, because a partial
-  save would corrupt the source deck.
+- If `--output` already exists, pass `--overwrite` or the script exits `3`.
+- If `--output` resolves to the same path as `--input`, the script refuses and exits `3`. Point `--output` at a different file. Passing `--overwrite` does not unlock same-path writes, because a partial save would corrupt the source deck.
 
-### What `replace-text` scans
+### What `replace-text` Scans
 
-Matches work at the run level to preserve formatting. A match that spans two
-runs (e.g. because PowerPoint split styling mid-word) will not be caught.
+Matches run at the text-run level to preserve formatting. A match split across two runs (for example, mid-word styling changes) will not be caught.
 
 Covered:
 
-- Every shape's text frame on every slide.
-- Every cell's text frame in every table (including tables inside group shapes).
-- Group shapes (recursively).
-- Speaker-notes text on each slide.
+- Every shape text frame on every slide.
+- Every cell text frame in every table (including tables inside group shapes).
+- Group shapes recursively.
+- Speaker notes on each slide.
 
-NOT covered (known gaps — use `unpack_pptx.py` + XML edits if you need these):
+Not covered (use `unpack_pptx.py` plus XML edits if needed):
 
 - Chart titles, axis labels, data labels, and chart data.
 - SmartArt diagram text.
-- Slide master / slide layout text (e.g. footer placeholders inherited from
-  the master).
+- Slide master and slide layout text (such as inherited footer placeholders).
 
-Run `list-slides` after a replace to sanity-check, and run the QA gate
-afterward (see below).
+Run `list-slides` after a replacement and run QA afterward.
 
 ### `--require-match` on `replace-text`
 
-By default `replace-text` exits 0 even when 0 occurrences are found (the
-output file is still written as a copy). Pass `--require-match` to exit 4
-and skip writing the output if the find string produced no matches. Use this
-in scripts where a silent no-op is a bug.
+By default, `replace-text` exits `0` even when zero occurrences are found (the output file is still written as a copy). Pass `--require-match` to exit `4` and skip writing the output when the search string produces no matches.
 
 ```bash
-python3 scripts/edit_deck.py replace-text \
+python3 scripts/python_runtime.py scripts/edit_deck.py replace-text \
   --input deck.pptx --output deck_v2.pptx \
   --find "Q3 2025" --replace "Q4 2025" \
   --overwrite --require-match
 ```
 
-Notes on `delete-slide`: the slide's `sldId` is removed from `sldIdLst` and the
-relationship is dropped. The slide part is left in the package as an orphan,
-which PowerPoint ignores. This is the standard python-pptx workaround — there
-is no public delete API.
+Notes on `delete-slide`: the slide `sldId` is removed from `sldIdLst` and its relationship is dropped. The slide XML part remains as an orphan ignored by PowerPoint.
 
-## Use Outline Rebuild For
+## Use Outline Extraction and Rebuild For
 
-- Layout changes (hero opener, split panel, card grid, comparison, etc.).
-- Style or palette changes, font swaps, or theme token updates.
-- Adding slides that need to participate in the skill's visual system.
-- Anything where `references/reproducible_workflow.md` rules apply.
+- Layout changes (split panels, comparison slides, timelines, native charts, or scientific figures).
+- Style or palette changes, font swaps, or composition grammar changes.
+- Adding slides that participate in the skill design system.
+- Bringing an existing deck under source control (`outline.json`).
 
-If the deck didn't come from an outline, extract one first:
+Extract a rebuildable `outline.json` directly from an existing deck:
 
 ```bash
-python3 scripts/extract_outline.py --input deck.pptx --format json \
-  --output outline.json
+python3 scripts/present.py extract-outline \
+  --input /absolute/path/deck.pptx \
+  --format outline \
+  --style-preset executive-clinical \
+  --output /absolute/path/outline.json
+
+python3 scripts/present.py validate \
+  --outline /absolute/path/outline.json \
+  --strict
 ```
 
-Then edit `outline.json` and rebuild with `build_deck.py`.
+Use `--format markdown` or `--format json` only when you want a raw slide-text inspection dump rather than a rebuildable `outline.json`.
 
-## Use `unpack_pptx.py` / `pack_pptx.py` For
+Extraction recovers supported text, tables, and notes. A titled slide with one standalone clustered bar, clustered column, or standard line chart can also recover editable chart data. Extraction reads the PowerPoint chart cache and retains the series names, numeric values, and text-category order. The rebuild writes the recovered data to a new embedded workbook, keeps horizontal or vertical bar direction, and applies the selected preset to the chart appearance. Consult the source deck for chart titles, axis settings, units, markers, and number formats you need to restore.
 
-XML-level edits python-pptx can't cleanly express. Examples:
+Slides with grouped, stacked, combined, or multiple charts, charts alongside other body content, or incomplete chart data need manual recovery. The extractor identifies affected slides on stderr and in the outline's `extraction_warnings` array. Resolve those warnings and compare the recovered content with the source before rebuilding.
+
+After refining `outline.json` (for example, assigning richer variants and verifying facts), build and verify it with `present.py finalize`, or seed a reusable workspace with:
+
+```bash
+python3 scripts/present.py init \
+  --workspace /absolute/path/decks/my-redesign \
+  --title "Redesigned Deck" \
+  --source-outline /absolute/path/outline.json \
+  --reference-pptx /absolute/path/deck.pptx
+```
+
+## Style-Inspired Redesign (`extract-style`)
+
+When you want a new source-driven deck inspired by an existing PPTX (or a folder of reference decks), extract measurable style signals first instead of cloning slide XML:
+
+```bash
+python3 scripts/present.py extract-style \
+  --input /absolute/path/template.pptx \
+  --output /absolute/path/decks/my-deck/style_extract_report.json \
+  --markdown-report /absolute/path/decks/my-deck/style_extract_report.md \
+  --design-brief-fragment /absolute/path/decks/my-deck/style_extract_design_brief.json
+
+python3 scripts/python_runtime.py scripts/apply_pptx_style_fragment.py \
+  --workspace /absolute/path/decks/my-deck \
+  --fragment /absolute/path/decks/my-deck/style_extract_design_brief.json \
+  --report /absolute/path/decks/my-deck/style_fragment_apply_report.json
+```
+
+Pass `--recursive` when pointing `--input` at a directory of reference decks. Preview candidate styles against your outline with `present.py audition` before building the full deck. Use `--preserve-existing` on `apply_pptx_style_fragment.py` when a workspace already has intentional style decisions.
+
+## Use `unpack_pptx.py` and `pack_pptx.py` For
+
+Use raw XML edits only when higher-level tools cannot express the change:
 
 - Custom XML tags, custom properties, or embedded JSON in a slide part.
-- Swapping embedded media (images, audio, video) at the package level.
+- Swapping embedded media at the package level.
 - Repairing broken relationships or content types.
 - Scripted find-replace inside theme or master XML.
-- Adapting an existing branded `.pptx` as a template (see next section).
+- Adapting a strict branded `.pptx` template where slide masters must remain byte-preserved.
 
 ```bash
-python3 scripts/unpack_pptx.py --input deck.pptx --outdir /tmp/deck-unpacked \
+python3 scripts/python_runtime.py scripts/unpack_pptx.py \
+  --input deck.pptx --outdir /tmp/deck-unpacked \
   --pretty-print --escape-smart-quotes
-# edit files under /tmp/deck-unpacked/ (ppt/slides/slideN.xml, etc.)
-python3 scripts/clean_unpacked.py --input /tmp/deck-unpacked
-python3 scripts/pack_pptx.py --indir /tmp/deck-unpacked --output deck_new.pptx
+# Edit XML files under /tmp/deck-unpacked/ (ppt/slides/slideN.xml, etc.)
+python3 scripts/python_runtime.py scripts/clean_unpacked.py --input /tmp/deck-unpacked
+python3 scripts/python_runtime.py scripts/pack_pptx.py \
+  --indir /tmp/deck-unpacked --output deck_new.pptx --overwrite
 ```
 
-Flags worth using:
+Useful flags:
 
-- `--pretty-print` reformats every `.xml`/`.rels` part with 2-space indent
-  and keeps the conventional OOXML prefixes (`p:`, `a:`, `r:`). Makes
-  hand-editing readable; semantically identical to the original.
-- `--escape-smart-quotes` replaces `" " ' ' – — …` with XML numeric
-  entities (`&#x201C;`, etc.). Generic text editors that normalize unicode
-  will otherwise quietly corrupt the glyphs on save.
+- `--pretty-print` reformats `.xml` and `.rels` parts with 2-space indentation and preserves standard OOXML prefixes (`p:`, `a:`, `r:`).
+- `--escape-smart-quotes` converts curly quotes, dashes, and ellipses to XML numeric entities so text editors do not corrupt glyphs on save.
 
-`pack_pptx.py` writes `[Content_Types].xml` first and uses DEFLATE, which is
-what PowerPoint expects. Do not rezip with a shell `zip` command; ordering and
-compression flags matter.
+`pack_pptx.py` writes `[Content_Types].xml` first with DEFLATE compression as PowerPoint expects. Do not rezip with a plain shell `zip` command. Always run `clean_unpacked.py` before `pack_pptx.py` to remove orphaned slides, media, and stale `Content_Types.xml` overrides.
 
-Always run `clean_unpacked.py` before `pack_pptx.py`. Edits that delete or
-swap slides leave orphans (slide XML files not referenced from
-`presentation.xml`, media files not referenced from any slide's `.rels`,
-stale `Content_Types.xml` overrides). The cleaner walks the rels graph,
-removes everything unreachable, and loops until fixed-point so one pass
-handles cascades.
+### Branded Template Adaptation Steps
 
-## Template-adaptation workflow
+When a strict corporate or institutional `.pptx` template must keep its exact slide masters:
 
-If the user wants a new source-driven deck inspired by an existing PPTX, do
-not start by unpacking and cloning slide XML. Extract the measurable style
-signals first, then merge the emitted fragment into the new workspace's
-`design_brief.json`:
-
-```bash
-python3 scripts/extract_pptx_style.py \
-  --input template.pptx \
-  --report decks/my-deck/style_extract_report.json \
-  --markdown-report decks/my-deck/style_extract_report.md \
-  --design-brief-fragment decks/my-deck/style_extract_design_brief.json
-
-python3 scripts/apply_pptx_style_fragment.py \
-  --workspace decks/my-deck \
-  --fragment decks/my-deck/style_extract_design_brief.json \
-  --report decks/my-deck/style_fragment_apply_report.json
-```
-
-For a reference corpus, point `--input` at the folder and add `--recursive`.
-The extraction report and applied notes include fast/rendered
-`build_header_variant_gallery.py` commands for previewing the imported preset
-and header-variant pool on actual slides before committing to the style.
-Use the report for bounded choices such as header variants, footer/source-line
-behavior, page numbers, palette candidates, text-size floors, and
-figure/table-first posture. The apply step records those choices in
-`design_brief.json` and `notes.md`; use `--preserve-existing` for a workspace
-that already has intentional style decisions. Continue through the normal
-workspace build and QA pipeline.
-
-When the user brings a branded `.pptx` and wants its look applied to new
-content, you do NOT rebuild from outline — you adapt the template. The
-workflow:
-
-1. **Analyze the template** with a thumbnail grid and a text extraction:
+1. **Inspect the template** with a thumbnail grid and text dump:
    ```bash
-   python3 scripts/thumbnail.py --input template.pptx --output template-grid.jpg
+   python3 scripts/python_runtime.py scripts/thumbnail.py --input template.pptx --output template-grid.jpg
    python3 -m markitdown template.pptx > template-text.md
    ```
-   The grid shows you every layout in one image; markitdown surfaces
-   placeholder text (e.g., `"XXXX"`, `"Lorem ipsum"`, `"Click to add
-   title"`) you will need to replace or delete.
-2. **Plan slide mapping**: for each content section of the new deck, pick
-   the best-matching template slide. **Use varied layouts** — monotonous
-   decks are the default failure mode. Actively mix:
-   - Multi-column (2-column, 3-column)
-   - Image + text compositions
-   - Full-bleed or half-bleed image slides
-   - Quote / callout slides
-   - Section dividers
-   - Stat / number callouts
-   - Icon grid or icon + text rows
-   Don't default to "title + bullets" for every slide.
-3. **Unpack**:
-   ```bash
-   python3 scripts/unpack_pptx.py --input template.pptx \
-     --outdir /tmp/template-unpacked --pretty-print --escape-smart-quotes
-   ```
-4. **Structural edits** — get slide count and order right BEFORE editing
-   content. Duplicate slides you'll reuse, delete ones you won't,
-   reorder via the `<p:sldIdLst>` in `ppt/presentation.xml`:
-   ```bash
-   python3 scripts/add_slide.py duplicate \
-     --input /tmp/template-unpacked --source slide2.xml
-   # Prints an <p:sldId .../> line to insert into sldIdLst
-   ```
-   For a brand-new slide that pulls only a layout:
-   ```bash
-   python3 scripts/add_slide.py from-layout \
-     --input /tmp/template-unpacked --layout slideLayout3.xml
-   ```
-   **Complete all structural changes before step 5.** Reordering after
-   text edits risks losing tracked changes inside the duplicate.
-5. **Content edits per slide**: update `<a:t>` text runs inside each
-   `ppt/slides/slideN.xml`. Rules:
-   - Bold every title, section header, and inline label ("Status:",
-     "Description:") by setting `<a:rPr b="1">` on the run.
-   - **Never** insert unicode bullets (`•`). Use the layout-inherited
-     bullet or add `<a:buChar char="•"/>` / `<a:buAutoNum type="arabicPeriod"/>`
-     in `<a:pPr>`. Plain `•` produces doubled bullets on some themes.
-   - Preserve `xml:space="preserve"` on `<a:t>` runs with leading or
-     trailing whitespace — dropping it collapses indentation.
-   - Smart quotes: if you unpacked with `--escape-smart-quotes`, keep
-     them as entities (`&#x201C;` etc.). Don't "normalize" back to `"`.
-   - Multi-item content (e.g., a 4-step process): one `<a:p>` per step.
-     Do not concatenate into one paragraph with `\n`.
-   - If the template has 4 placeholders and you have 3 items, **delete
-     the full shape group** (text box plus any icon/image siblings),
-     not just the text — otherwise you keep floating frames.
-6. **Clean orphans**:
-   ```bash
-   python3 scripts/clean_unpacked.py --input /tmp/template-unpacked
-   ```
-7. **Pack**:
-   ```bash
-   python3 scripts/pack_pptx.py --indir /tmp/template-unpacked \
-     --output branded_deck.pptx --overwrite
-   ```
-8. **QA** — same gate as any other deck:
-   ```bash
-   python3 scripts/qa_gate.py --input branded_deck.pptx \
-     --outdir /tmp/branded-qa --strict-geometry
-   python3 scripts/render_slides.py --input branded_deck.pptx \
-     --outdir /tmp/branded-renders --emit-visual-prompt
-   ```
-   The visual-QA subagent pass catches placeholder leaks
-   (`"XXXX"`, `"Click to add title"`) that slipped the content edit.
+2. **Map each content section to varied template slides** (multi-column, image plus text, section dividers, stat callouts, tables) instead of repeating one bullet slide.
+3. **Unpack** with `--pretty-print --escape-smart-quotes`.
+4. **Apply structural edits first** (duplicate, delete, and reorder `<p:sldIdLst>` in `ppt/presentation.xml` via `scripts/add_slide.py`) before editing slide text.
+5. **Edit `<a:t>` runs per slide**:
+   - Bold titles and inline labels via `<a:rPr b="1">`.
+   - Never insert literal unicode bullets (`•`); use layout-inherited bullets or `<a:buChar>` / `<a:buAutoNum>`.
+   - Preserve `xml:space="preserve"` on runs with leading or trailing spaces.
+   - Keep one `<a:p>` per item rather than concatenating items with `\n`.
+   - Delete entire unused shape groups rather than emptying only their text.
+6. **Clean orphans** with `clean_unpacked.py` and **pack** with `pack_pptx.py`.
+7. **Run QA** with `present.py qa`.
 
-### XML-editing gotchas
+### XML-Editing Notes
 
-- Use `defusedxml.minidom` or stdlib `xml.etree.ElementTree` for XML
-  parsing when you need structure; never `sed`/`awk` for anything beyond
-  trivial literal swaps, which will corrupt CDATA sections.
-- ET rewrites namespace prefixes as `ns0:`/`ns1:` unless you call
-  `ET.register_namespace("p", "http://.../presentationml/...")` etc.
-  before serialization. `unpack_pptx.py --pretty-print` handles this for
-  you; if you're doing your own serialization, register the prefixes.
-- Parallel slide-XML edits are safe — slides are independent XML files,
-  so subagents can edit several in parallel if the deck is large.
-- `replace-text` on `edit_deck.py` is run-level; a match that spans runs
-  (styled mid-word) won't fire. Either split the run first or fall back
-  to raw XML.
+- Use `defusedxml.minidom` or `xml.etree.ElementTree` with registered OOXML namespace prefixes rather than `sed` or `awk`.
+- Independent slide XML files can be edited in parallel safely.
 
 ## Mandatory QA After Any Edit
 
-Text replacement often overflows. A 20-character phrase becoming a 40-character
-phrase is the single most common regression, and it will not be obvious from a
-JSON diff. Re-run the gate:
+Text replacement frequently introduces overflow when a short phrase becomes longer. Always re-verify the edited deck:
 
 ```bash
-python3 scripts/qa_gate.py \
-  --input deck_v2.pptx \
-  --outdir /tmp/pptx-qa-edit \
+python3 scripts/present.py qa \
+  --pptx /absolute/path/deck_v2.pptx \
+  --out-dir /absolute/path/pptx-qa-edit \
   --style-preset executive-clinical \
-  --strict-geometry
+  --accessibility \
+  --run-visual-review
 ```
 
-If overflow is reported, either shorten the replacement, widen the box via an
-outline rebuild, or fall back to a manual layout fix in the source deck.
+Add `--skip-render` when LibreOffice is unavailable, then rerun with rendering and inspect the actual slide images before delivery. If overflow occurs, shorten the text, adjust layout allocation in source, or rebuild from an extracted outline.

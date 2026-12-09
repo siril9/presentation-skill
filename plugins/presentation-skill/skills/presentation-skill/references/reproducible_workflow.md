@@ -1,171 +1,135 @@
-# Reproducible Workflow (Workspace Standard)
+# Reproducible Data and Figure Workflow
 
-Use this file as the default execution contract for future deck work in this workspace.
+Use this reference when a deck includes local tabular data (CSV, TSV, Excel, JSON, JSONL, Parquet, or Feather) or generated figures. Keep raw data, figure scripts, chart/table JSON, and `outline.json` as the single source of truth so every slide can be rebuilt deterministically.
 
-## Objective
+## Runtime Policy
 
-Generate decks with consistent visual quality and repeatable structure, not one-off styling.
+- Install runtime dependencies once per checkout (`npm install`, `npm run setup:python`, and `python3 scripts/present.py doctor`).
+- Deck compilation uses Node.js (`pptxgenjs`) and the pinned Python virtual environment (`.venv`).
+- LibreOffice (`soffice` or `unoserver`) and Poppler (`pdftoppm`) are required for rendered visual review. Use `--skip-render` (or `present.py build --draft`) for fast static iteration when rendering is deferred.
 
-## Environment Policy
+## End-to-End Data-to-Deck Pipeline
 
-- Install dependencies once per environment, not per run.
-- Core deck generation only needs the Python builder stack.
-- LibreOffice `soffice` and Poppler `pdftoppm` are optional unless you are running render-based QA or the full benchmark harness.
-- Optional HTML rendering dependencies should only be installed when that path is explicitly needed.
-
-## Default Inputs
-
-- Minimum required user inputs:
-  - Audience
-  - Decision objective
-  - Slide count target
-  - Required sections
-
-## Layout System
-
-Use only these proven layout families unless user asks otherwise:
-
-1. Hero opener (dark background, large title, short subtitle, motif icon/circles)
-2. Card grid (2-3 columns with icon + heading + concise body)
-3. Split panel (content left, metric/checklist/commands right)
-4. Comparison layout (two mirrored rounded cards)
-5. Table comparison (head-to-head features)
-6. Closing slide (key takeaways with short bullets)
-
-Do not repeat one layout family for consecutive slides unless required.
-
-## Typography Rules
-
-- Keep strong hierarchy:
-  - Title: 36-48 pt
-  - Section heading: 22-30 pt
-  - Body: 14-20 pt
-  - Caption/footer: 11-14 pt
-- Use at most 2-3 font families in one deck.
-- Keep body copy left-aligned.
-- Keep line lengths reasonable; split dense text into cards.
-
-## Color Rules
-
-- Use one dominant background tone, one secondary support tone, one accent.
-- Maintain contrast (especially on dark slides).
-- Use accent color consistently for icons, rails, or callouts.
-
-## Content Density Rules
-
-- One core message per slide.
-- 3-6 bullets max per content block.
-- Prefer short lines over paragraph walls.
-- Convert long lists into grids/cards where possible.
-
-## Preflight (Static Outline Lint)
-
-Before running the slow build + render cycle, run the static preflight
-linter against `outline.json`. It catches common authoring errors in
-under a second:
+### 1. Create a Rebuildable Workspace
 
 ```bash
-python3 scripts/preflight.py --outline outline.json
+python3 scripts/present.py init \
+  --workspace /absolute/path/decks/my-study \
+  --title "Study Results Review" \
+  --prompt "Evidence-led scientific review with charts, summary tables, and limitations" \
+  --style-preset lab-report
 ```
 
-Exit codes:
+Place raw local datasets under `data/` or `assets/data/`, or pass explicit paths with `--data-path`.
 
-- `0` - clean.
-- `1` - warnings only (non-blocking).
-- `2` - blocking errors (e.g., malformed chart, missing cards array,
-  invalid `font_pair`).
-- `3` - outline JSON is malformed.
-
-`scripts/build_workspace.py` runs preflight first automatically. Use
-`--strict-preflight` to abort the build on any preflight error, and
-`--skip-preflight` to disable the check entirely. When `--qa` is set the
-build already behaves strictly (blocking errors abort), because those
-errors will reliably fail the downstream QA gate anyway and there's no
-point paying the ~60s render cost to confirm it.
-
-Use `--strict-preflight` when:
-
-- You're iterating quickly and want fast failure feedback.
-- You're running in CI and want build failures before render.
-- You want to block authoring errors (non-numeric stats, malformed
-  chart, bad font_pair) from ever reaching the renderer.
-
-Skip preflight (`--skip-preflight`) only when you're intentionally
-bypassing lint for a known-divergent outline, e.g., debugging a
-renderer-side bug against a crafted edge-case input.
-
-## Mandatory QA Loop
-
-### 1) Content QA
+### 2. Scaffold Reproducible Figures, Charts, and Tables
 
 ```bash
-python3 scripts/extract_outline.py --input output.pptx --format markdown
-python3 -m markitdown output.pptx
+python3 scripts/present.py scaffold-data \
+  --workspace /absolute/path/decks/my-study \
+  --data-path /absolute/path/study_results.csv \
+  --run \
+  --bind-outline
 ```
 
-Verify no placeholder remnants, missing sections, or ordering issues.
+You can also invoke the underlying script directly with `python3 scripts/python_runtime.py scripts/scaffold_figure_artifacts.py`.
 
-### 2) Visual QA
+Scaffolding is intentionally conservative and transparent. For each tabular file (and each worksheet in an Excel workbook), it generates:
+
+- `assets/make_figures.py`: deterministic matplotlib script that you can customize for grouping, error bars, statistical annotations, axis labels, and custom chart types.
+- `assets/figures/<id>.png`: tightly cropped slide-ready figure with recorded dimensions, DPI, and exterior whitespace metrics.
+- `assets/charts/<id>.json`: editable native PowerPoint chart payload.
+- `assets/tables/<id>_summary.json`: compact native summary-table payload.
+- `assets/artifacts_manifest.json`: SHA-256 source fingerprints, export settings, and rebuild provenance.
+- `assets/analysis_summary.json` and `assets/analysis_summary.md`: numeric range, trend, and readability warnings.
+- Updates to `design_brief.json` and `asset_plan.json` (plus slide binding updates in `outline.json` when `--bind-outline` is set).
+
+If you prefer automatic scaffolding and binding during a workspace build:
 
 ```bash
-python3 scripts/render_slides.py --input output.pptx --outdir /tmp/slide-review
-python3 scripts/visual_review.py \
-  --input output.pptx \
-  --outdir /tmp/slide-review-packet \
-  --renders-dir /tmp/slide-review \
-  --outline outline.json
+python3 scripts/present.py build \
+  --workspace /absolute/path/decks/my-study \
+  --scaffold-data-artifacts \
+  --data-path /absolute/path/study_results.csv \
+  --auto-bind-artifacts \
+  --draft
 ```
 
-Verify:
-- No clipping/overflow
-- No overlaps
-- Consistent margins
-- Aligned cards/columns
-- Adequate contrast
-- No orphaned last-line words, awkward KPI units, or repeated layout rhythm
+## Choosing the Right Visual Representation
 
-### 3) Fix-and-Reverify
+Choose the slide structure from the evidence shape:
 
-- Run deterministic loop (max 3):
+- **Native editable chart (`chart`)**: preferred for simple bar, line, and pie comparisons so recipients can edit data values directly in PowerPoint.
+- **Native editable table (`table` or `lab-run-results`)**: preferred for exact counts, concordance matrices, QC status readouts, and multi-criteria decisions.
+- **Generated scientific figure (`scientific-figure` or `image-sidebar`)**: preferred for multi-panel plots, distributions, residual plots, heatmaps, microscopy panels, or statistical overlays that native PowerPoint charts cannot express cleanly.
+- **Native ordered method (`flow` with `flow_steps`)**: preferred for 2 to 4 stage pipelines so method labels and details remain editable PowerPoint shapes.
+
+## Figure and Readability Standards
+
+- Solve label sizing, aspect ratio, margins, and whitespace inside `assets/make_figures.py` before placing the figure on a slide.
+- Target slide typography floors: titles at least 28 pt, body text at least 16 pt, supporting subtitles at least 13 pt, and captions, footers, and metadata at least 9 pt.
+- Size matplotlib axis ticks, legends, and annotations so text remains legible at the inserted slide dimensions (target at least 13 pt equivalent at inserted size for primary plot labels).
+- Include zero on bar chart axes by default. Set explicit non-zero bounds only for an intentional, clearly disclosed comparison.
+- Retain units, denominators (`n`), captions, caveats, and stable source identifiers (`S1`, `S2`, etc.) on the slide where claims appear.
+- Stage sourced external imagery through `asset_plan.json` with attribution. Keep generated imagery optional and accompanied by prompt, model, and purpose metadata.
+
+## Validation, Build, and Verification Loop
+
+1. **Static outline preflight (under 1 second)**:
 
 ```bash
-python3 scripts/iterate_deck.py \
-  --input output.pptx \
-  --output output.pptx \
-  --style-preset executive-clinical \
-  --max-loops 3 \
-  --outdir /tmp/pptx-iterations
+python3 scripts/present.py validate \
+  --outline /absolute/path/decks/my-study/outline.json \
+  --strict
 ```
 
-By default, intermediate iteration loops no longer render. Only the final
-loop runs the full soffice render pass, which cuts total iteration time
-roughly 60-80% for a 3-loop run. Pass `--always-render` to restore the old
-behavior (render on every loop) when you genuinely need the render diff
-between intermediate fixes. `--fast` is a render-free shortcut
-(`--max-loops 3 --skip-render`) for quick drafts. See
-`speed_and_rendering.md` for details and the `unoserver` daemon speedup.
+Exit codes: `0` clean, `1` warnings only, `2` blocking errors, `3` malformed JSON.
 
-- Run strict final gate:
+2. **Fast render-free build and static QA**:
 
 ```bash
-python3 scripts/qa_gate.py \
-  --input output.pptx \
-  --outdir /tmp/pptx-qa-final \
-  --style-preset executive-clinical \
-  --strict-geometry \
-  --run-visual-review \
-  --report /tmp/pptx-qa-final/qa_report.json
+python3 scripts/present.py build \
+  --workspace /absolute/path/decks/my-study \
+  --draft
 ```
 
-- Add manual review artifact when visual pass is complete:
+3. **Full build with rendering, accessibility, and visual review**:
 
 ```bash
-touch /tmp/pptx-qa-final/manual_review_passed.flag
+python3 scripts/present.py build \
+  --workspace /absolute/path/decks/my-study
 ```
 
-## Delivery Standard
+For standalone quick decks outside a workspace:
 
-Before final delivery, provide:
-- Final `.pptx`
-- Brief slide-by-slide change summary
-- Notes on assumptions/substitutions (fonts, icons, imagery)
+```bash
+python3 scripts/present.py finalize \
+  --outline /absolute/path/outline.json \
+  --output /absolute/path/output.pptx \
+  --qa-dir /absolute/path/qa
+```
+
+Add `--skip-render` to `present.py finalize` or `present.py build` for fast static iteration without LibreOffice. Remove `--skip-render` for final rendered verification.
+
+4. **Source repair and hash-bound visual review**:
+
+- When checks fail, read `repair_packet.json` (quick decks) or `build/qa/qa_report.json` (workspaces), fix `assets/make_figures.py` or `outline.json`, and rebuild. Never patch a generated `.pptx` in place when source exists.
+- Inspect actual rendered slide images (`contact_sheet.jpg` and individual `slide-*.jpg` renders). Automated layout and source-retention checks do not prove factual accuracy or visual polish.
+- For audited or public delivery, bind the actual human or model visual judgment to the exact `.pptx` and render hashes with `scripts/visual_review_receipt.py`:
+
+```bash
+python3 scripts/python_runtime.py scripts/visual_review_receipt.py create \
+  --input /absolute/path/output.pptx \
+  --renders-dir /absolute/path/qa/renders \
+  --review /absolute/path/visual_judgment.json \
+  --output /absolute/path/qa/visual_review_receipt.json
+```
+
+## Delivery Checklist
+
+Before declaring a data-backed deck ready:
+
+- Source data fingerprints, `assets/make_figures.py`, `assets/artifacts_manifest.json`, and `outline.json` are current and reproducible.
+- All automated geometry, placeholder, accessibility, and mapped source-retention checks pass.
+- Rendered slides have been visually inspected for clipping, overlaps, contrast, whitespace balance, and readable plot labels.
+- Critical numbers, units, denominators, caveats, and source citations match the underlying data.

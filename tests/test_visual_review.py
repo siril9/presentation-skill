@@ -165,6 +165,35 @@ class VisualReviewTests(unittest.TestCase):
 
         self.assertNotIn("title_clearance_risk", {item["type"] for item in issues})
 
+    def test_sub_8pt_footer_triggers_caption_font_too_small_warning(self) -> None:
+        presentation = Presentation()
+        presentation.slide_width = Inches(10.0)
+        presentation.slide_height = Inches(5.625)
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        _text(slide, "Source: trial.csv", 5.325, 0.25, 7.0)
+
+        issues = _analyze_text_shapes(presentation)
+
+        caption_warnings = [
+            item for item in issues
+            if item["type"] == "caption_font_too_small" and item["severity"] == "warning"
+        ]
+        self.assertEqual(len(caption_warnings), 1)
+        self.assertEqual(caption_warnings[0]["font_pt"], 7.0)
+
+    def test_8pt_footer_does_not_trigger_font_size_warnings(self) -> None:
+        presentation = Presentation()
+        presentation.slide_width = Inches(10.0)
+        presentation.slide_height = Inches(5.625)
+        slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+        _text(slide, "Source: trial.csv", 5.325, 0.25, 8.0)
+
+        issues = _analyze_text_shapes(presentation)
+        issue_types = {item["type"] for item in issues}
+
+        self.assertNotIn("caption_font_too_small", issue_types)
+        self.assertNotIn("body_font_small", issue_types)
+
 
 if __name__ == "__main__":
     unittest.main()
